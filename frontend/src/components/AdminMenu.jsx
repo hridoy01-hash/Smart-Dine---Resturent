@@ -1,0 +1,165 @@
+// Admin: add, edit, remove dishes and change availability.
+
+import { useState, useEffect } from "react";
+import { api } from "../api.js";
+import FoodPhoto from "./FoodPhoto.jsx";
+
+const CATEGORIES = ["Rice", "Chicken", "Fast food", "Noodles", "Drinks"];
+
+const AVAILABILITY = [
+  { value: "available", label: "Available" },
+  { value: "late", label: "Late" },
+  { value: "not_available", label: "Not available" },
+];
+
+const EMPTY = { name: "", description: "", price: "", category: "Rice", image: "", availability: "available" };
+
+export default function AdminMenu() {
+  const [items, setItems] = useState([]);
+  const [form, setForm] = useState(EMPTY);
+  const [editingId, setEditingId] = useState(null); // null = we are adding a NEW dish
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const load = () => api("/menu").then(setItems).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, []);
+
+  // handy: update("name") gives a function for the Name input
+  const update = (field) => (e) => setForm({ ...form, [field]: e.target.value });
+
+  // Save button (add OR update)
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+    try {
+      if (editingId) {
+        await api(`/admin/menu/${editingId}`, "PUT", form);
+        setMessage("Dish updated");
+      } else {
+        await api("/admin/menu", "POST", form);
+        setMessage("Dish added");
+      }
+      cancelEdit();
+      load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  // Edit button: copy the dish into the form
+  function startEdit(item) {
+    setEditingId(item._id);
+    setForm({
+      name: item.name,
+      description: item.description || "",
+      price: item.price,
+      category: item.category || "Rice",
+      image: item.image || "",
+      availability: item.availability || "available",
+    });
+    setMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setForm(EMPTY);
+  }
+
+  // Availability drop-down: saves right away
+  async function changeAvailability(item, value) {
+    setError("");
+    try {
+      await api(`/admin/menu/${item._id}`, "PUT", { availability: value });
+      load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleDelete(item) {
+    if (!window.confirm(`Remove ${item.name} from the menu?`)) return;
+    setError("");
+    try {
+      await api(`/admin/menu/${item._id}`, "DELETE");
+      setMessage("Dish removed");
+      load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <>
+      <h1 className="page-title">Menu items</h1>
+
+      <section className="panel">
+        <h2>{editingId ? "Edit dish" : "Add a new dish"}</h2>
+        <form onSubmit={handleSubmit}>
+          <div className="form-grid">
+            <label>Name
+              <input value={form.name} onChange={update("name")} required />
+            </label>
+            <label>Price (৳)
+              <input type="number" min="1" value={form.price} onChange={update("price")} required />
+            </label>
+            <label>Category
+              <select value={form.category} onChange={update("category")}>
+                {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </label>
+            <label>Image link (URL)
+              <input type="url" value={form.image} onChange={update("image")} placeholder="https://example.com/pizza.jpg" />
+            </label>
+            <label>Availability
+              <select value={form.availability} onChange={update("availability")}>
+                {AVAILABILITY.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+              </select>
+            </label>
+          </div>
+          <label>Description
+            <input value={form.description} onChange={update("description")} />
+          </label>
+          {form.image && <FoodPhoto image={form.image} name="Preview" className="preview" />}
+
+          {error && <p className="error" role="alert">{error}</p>}
+          {message && <p className="ok" role="status">{message}</p>}
+
+          <div className="form-actions">
+            <button className="btn">{editingId ? "Save changes" : "Add dish"}</button>
+            {editingId && <button type="button" className="btn ghost" onClick={cancelEdit}>Cancel</button>}
+          </div>
+        </form>
+      </section>
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Dish</th><th>Category</th><th>Price</th><th>Availability</th><th></th></tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item._id}>
+                <td><span className="item-line"><FoodPhoto image={item.image} emoji={item.emoji} name={item.name} className="tiny" /> {item.name}</span></td>
+                <td>{item.category}</td>
+                <td>৳ {item.price}</td>
+                <td>
+                  <select value={item.availability || "available"} onChange={(e) => changeAvailability(item, e.target.value)}>
+                    {AVAILABILITY.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+                  </select>
+                </td>
+                <td>
+                  <div className="row-actions">
+                    <button className="btn ghost small" onClick={() => startEdit(item)}>Edit</button>
+                    <button className="btn danger small" onClick={() => handleDelete(item)}>Remove</button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
