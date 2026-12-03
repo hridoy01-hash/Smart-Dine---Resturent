@@ -51,7 +51,7 @@ React + Express + MongoDB.
        cd backend
        npm install
        npm start
-   You should see: MongoDB connected ... Backend running on http://localhost:5000
+   You should see: MongoDB connected ... Backend running on https://smart-dine-resturent.onrender.com/
 3. Terminal 2:
        cd frontend
        npm install

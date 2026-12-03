@@ -3,7 +3,7 @@
 
 import { getArea, getToken, logout } from "./auth.js";
 
-const API = "http://localhost:5000/api";
+const API = "https://smart-dine-resturent.onrender.com/api";
 
 // Where to send people when their login is missing or expired
 const LOGIN_PAGE = { customer: "/login", staff: "/staff/login", admin: "/admin/login" };

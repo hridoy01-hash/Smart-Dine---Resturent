@@ -465,5 +465,6 @@ app.delete("/api/admin/staff/:id", requireAdmin, safe(async (req, res) => {
 
 connectDB().then(() => {
   const port = process.env.PORT || 5000;
-  app.listen(port, () => console.log(`Backend running on http://localhost:${port}`));
+  // app.listen(port, () => console.log(`Backend running on http://localhost:${port}`));
+  app.listen(port, () => console.log(`Backend running on Render Live Server`));
 });
