@@ -14,6 +14,7 @@ const userSchema = new mongoose.Schema(
     phone: { type: String, required: true, unique: true }, // used to log in
     password: { type: String, required: true },            // saved as a hash, never plain text
     role: { type: String, enum: ["customer", "staff", "admin"], default: "customer" },
+    avatar: { type: String, default: "" },                 // link (URL) of the profile photo
   },
   { timestamps: true }
 );

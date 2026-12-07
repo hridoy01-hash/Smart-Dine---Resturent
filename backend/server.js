@@ -32,11 +32,29 @@ function makeToken(user) {
 }
 
 // The user info we send to the frontend (never the password)
-const publicUser = (u) => ({ id: u._id, name: u.name, phone: u.phone, role: u.role });
+const publicUser = (u) => ({ id: u._id, name: u.name, phone: u.phone, role: u.role, avatar: u.avatar || "", createdAt: u.createdAt });
 
 // Phone number helpers
 const cleanPhone = (p) => String(p || "").replace(/[\s-]/g, "");
 const phoneOk = (p) => /^\+?\d{8,15}$/.test(p);
+
+// Pagination: ?page=2&limit=10  ->  { page, limit, skip }
+// Returns null when the browser did not ask for pages (old clients get the full list, like before).
+function readPage(query) {
+  if (query.page === undefined && query.limit === undefined) return null;
+  const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 10));
+  const page = Math.max(1, parseInt(query.page, 10) || 1);
+  return { page, limit };
+}
+
+// Runs a paged query. If the page is past the end (e.g. items were removed), the last page is used.
+async function paged(model, filter, pg, build) {
+  const total = await model.countDocuments(filter);
+  const pages = Math.max(1, Math.ceil(total / pg.limit));
+  const page = Math.min(pg.page, pages);
+  const items = await build(model.find(filter)).skip((page - 1) * pg.limit).limit(pg.limit);
+  return { items, total, page, pages, limit: pg.limit };
+}
 
 // ------------------------- LOGIN / REGISTER -------------------------
 
@@ -83,6 +101,64 @@ app.post("/api/reset-password", safe(async (req, res) => {
   res.json({ message: "Password changed. You can log in now." });
 }));
 
+// ------------------------- PROFILE (customer + admin) -------------------------
+// Staff can NOT change their own details. The admin manages staff in the Staff tab.
+
+function requireProfileOwner(req, res, next) {
+  requireLogin(req, res, () => {
+    if (req.user.role === "staff") return res.status(403).json({ error: "Staff profiles are managed by the admin" });
+    next();
+  });
+}
+
+const avatarOk = (url) => url === "" || (url.length <= 1000 && /^https?:\/\/\S+$/i.test(url));
+
+app.get("/api/profile", requireProfileOwner, safe(async (req, res) => {
+  const user = await User.findById(req.user.id);
+  if (!user) return res.status(404).json({ error: "Account not found" });
+  res.json(publicUser(user));
+}));
+
+// Change name, phone and profile photo link. Sends back a fresh token (the name is inside it).
+app.put("/api/profile", requireProfileOwner, safe(async (req, res) => {
+  const user = await User.findById(req.user.id);
+  if (!user) return res.status(404).json({ error: "Account not found" });
+
+  const name = String(req.body.name ?? user.name).trim();
+  const phone = cleanPhone(req.body.phone ?? user.phone);
+  const avatar = String(req.body.avatar ?? user.avatar ?? "").trim();
+
+  if (!name) return res.status(400).json({ error: "Enter your name" });
+  if (!phoneOk(phone)) return res.status(400).json({ error: "Enter a valid phone number" });
+  if (!avatarOk(avatar)) return res.status(400).json({ error: "Photo link must start with http:// or https://" });
+
+  if (phone !== user.phone && (await User.exists({ phone, _id: { $ne: user._id } }))) {
+    return res.status(409).json({ error: "This phone number is already used by another account" });
+  }
+
+  user.name = name;
+  user.phone = phone;
+  user.avatar = avatar;
+  await user.save();
+  res.json({ token: makeToken(user), user: publicUser(user) });
+}));
+
+// Change password: the current password is required.
+app.put("/api/profile/password", requireProfileOwner, safe(async (req, res) => {
+  const current = String(req.body.currentPassword || "");
+  const next = String(req.body.newPassword || "");
+
+  const user = await User.findById(req.user.id);
+  if (!user) return res.status(404).json({ error: "Account not found" });
+  if (!(await bcrypt.compare(current, user.password))) return res.status(400).json({ error: "Current password is wrong" });
+  if (next.length < 6) return res.status(400).json({ error: "New password must be at least 6 characters" });
+  if (current === next) return res.status(400).json({ error: "New password must be different from the current one" });
+
+  user.password = await bcrypt.hash(next, 10);
+  await user.save();
+  res.json({ message: "Password changed" });
+}));
+
 // ------------------------- MENU (everyone can read) -------------------------
 
 app.get("/api/menu", safe(async (req, res) => {
@@ -115,9 +191,13 @@ app.post("/api/orders", requireLogin, safe(async (req, res) => {
   res.status(201).json(order);
 }));
 
-// The logged-in customer's own orders (newest first)
+// The logged-in customer's own orders (newest first).
+// With ?page=&limit= it returns { items, total, page, pages, limit }.
 app.get("/api/orders/mine", requireLogin, safe(async (req, res) => {
-  res.json(await Order.find({ user: req.user.id }).sort({ createdAt: -1 }));
+  const filter = { user: req.user.id };
+  const pg = readPage(req.query);
+  if (!pg) return res.json(await Order.find(filter).sort({ createdAt: -1 }));
+  res.json(await paged(Order, filter, pg, (q) => q.sort({ createdAt: -1 })));
 }));
 
 // The customer cancels their OWN order, but only while it is still "placed".
@@ -170,13 +250,24 @@ function viewFor(role) {
   return { userFields: "name", hide: "-total -items.price -rating -feedback -ratedAt" };
 }
 
+// With ?page=&limit=&status= it returns one page plus the count of every status (for the tabs).
 app.get("/api/manage/orders", requireStaff, safe(async (req, res) => {
   const view = viewFor(req.user.role);
-  const orders = await Order.find()
-    .select(view.hide)
-    .populate("user", view.userFields)
-    .sort({ createdAt: -1 });
-  res.json(orders);
+  const build = (q) => q.select(view.hide).populate("user", view.userFields).sort({ createdAt: -1 });
+
+  const pg = readPage(req.query);
+  if (!pg) return res.json(await build(Order.find()));
+
+  const status = String(req.query.status || "all");
+  const filter = status === "all" ? {} : { status };
+
+  const counts = { all: 0, placed: 0, preparing: 0, ready: 0, served: 0, cancelled: 0 };
+  for (const row of await Order.aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }])) {
+    counts[row._id] = row.n;
+    counts.all += row.n;
+  }
+
+  res.json({ ...(await paged(Order, filter, pg, build)), counts });
 }));
 
 // Move an order ONE step forward: placed -> preparing -> ready -> served

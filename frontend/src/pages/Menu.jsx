@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import Header from "../components/Header.jsx";
 import FoodPhoto from "../components/FoodPhoto.jsx";
+import { MenuSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../api.js";
 
 const CATEGORIES = ["All", "Rice", "Chicken", "Fast food", "Noodles", "Drinks"];
@@ -11,7 +12,7 @@ const TINTS = { Rice: "#fff1cf", Chicken: "#fde2d8", "Fast food": "#e3ecfb", Noo
 const TABLES = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export default function Menu() {
-  const [menu, setMenu] = useState([]);
+  const [menu, setMenu] = useState(null); // null = loading
   const [category, setCategory] = useState("All");
   const [cart, setCart] = useState({});      // example: { "menuId1": 2, "menuId2": 1 }
   const [tableNo, setTableNo] = useState(1);
@@ -33,8 +34,9 @@ export default function Menu() {
     setCart(newCart);
   }
 
-  const shown = category === "All" ? menu : menu.filter((m) => m.category === category);
-  const cartItems = menu.filter((m) => cart[m._id]).map((m) => ({ ...m, qty: cart[m._id] }));
+  const all = menu || [];
+  const shown = category === "All" ? all : all.filter((m) => m.category === category);
+  const cartItems = all.filter((m) => cart[m._id]).map((m) => ({ ...m, qty: cart[m._id] }));
   const total = cartItems.reduce((sum, i) => sum + i.price * i.qty, 0);
   const count = cartItems.reduce((sum, i) => sum + i.qty, 0);
 
@@ -72,6 +74,8 @@ export default function Menu() {
               ))}
             </div>
 
+            {menu === null && !error && <MenuSkeleton count={6} />}
+            {menu && shown.length === 0 && <div className="empty-box"><p>No dishes in this category yet.</p></div>}
             <div className="menu-grid">
               {shown.map((item, index) => {
                 const notAvailable = item.availability === "not_available";

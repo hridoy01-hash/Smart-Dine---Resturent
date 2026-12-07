@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import { api } from "../api.js";
 import FoodPhoto from "./FoodPhoto.jsx";
+import { TableSkeleton } from "./Skeleton.jsx";
+import { useConfirm } from "./ConfirmDialog.jsx";
 
 const CATEGORIES = ["Rice", "Chicken", "Fast food", "Noodles", "Drinks"];
 
@@ -15,7 +17,8 @@ const AVAILABILITY = [
 const EMPTY = { name: "", description: "", price: "", category: "Rice", image: "", availability: "available" };
 
 export default function AdminMenu() {
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState(null); // null = loading
+  const confirm = useConfirm();
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null); // null = we are adding a NEW dish
   const [error, setError] = useState("");
@@ -79,7 +82,14 @@ export default function AdminMenu() {
   }
 
   async function handleDelete(item) {
-    if (!window.confirm(`Remove ${item.name} from the menu?`)) return;
+    const ok = await confirm({
+      title: `Remove ${item.name}?`,
+      message: "The dish disappears from the menu right away. Old orders keep their copy of it.",
+      confirmLabel: "Remove dish",
+      cancelLabel: "Keep it",
+      icon: "trash",
+    });
+    if (!ok) return;
     setError("");
     try {
       await api(`/admin/menu/${item._id}`, "DELETE");
@@ -92,8 +102,6 @@ export default function AdminMenu() {
 
   return (
     <>
-      <h1 className="page-title">Menu items</h1>
-
       <section className="panel">
         <h2>{editingId ? "Edit dish" : "Add a new dish"}</h2>
         <form onSubmit={handleSubmit}>
@@ -133,7 +141,9 @@ export default function AdminMenu() {
         </form>
       </section>
 
-      <div className="table-wrap">
+      {items === null && <TableSkeleton rows={6} cols={5} />}
+      {items && items.length === 0 && <div className="empty-box"><p>No dishes yet. Add your first dish above.</p></div>}
+      {items && items.length > 0 && <div className="table-wrap">
         <table>
           <thead>
             <tr><th>Dish</th><th>Category</th><th>Price</th><th>Availability</th><th></th></tr>
@@ -159,7 +169,7 @@ export default function AdminMenu() {
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </>
   );
 }

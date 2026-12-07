@@ -1,6 +1,7 @@
 // Customer page: my orders, live progress, cancel and rate.
+// Orders come one page at a time from the server (GET /orders/mine?page=&limit=).
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Header from "../components/Header.jsx";
 import OrderTracker from "../components/OrderTracker.jsx";
@@ -8,20 +9,38 @@ import RateOrder from "../components/RateOrder.jsx";
 import Stars from "../components/Stars.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
 import FoodPhoto from "../components/FoodPhoto.jsx";
+import Pagination, { usePerPage, toPage } from "../components/Pagination.jsx";
+import { OrdersSkeleton } from "../components/Skeleton.jsx";
+import { useConfirm } from "../components/ConfirmDialog.jsx";
 import { api } from "../api.js";
 
 export default function MyOrders() {
-  const [orders, setOrders] = useState(null); // null = still loading
+  const [data, setData] = useState(null); // null = still loading
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = usePerPage("myOrders", 5);
   const [error, setError] = useState("");
+  const [cancelling, setCancelling] = useState(null);
   const [showToast, setShowToast] = useState(Boolean(useLocation().state?.placed)); // just placed an order?
+  const confirm = useConfirm();
+  const latest = useRef(0);
 
-  const load = () => api("/orders/mine").then(setOrders).catch((e) => setError(e.message));
+  const load = useCallback(() => {
+    const id = ++latest.current;
+    return api(`/orders/mine?page=${page}&limit=${perPage}`)
+      .then((raw) => {
+        if (id !== latest.current) return; // an older request, ignore it
+        const res = toPage(raw, page, perPage);
+        setData(res);
+        if (res.page !== page) setPage(res.page);
+      })
+      .catch((e) => setError(e.message));
+  }, [page, perPage]);
 
   useEffect(() => {
     load();
     const timer = setInterval(load, 5000); // check for updates every 5 seconds
     return () => clearInterval(timer);      // stop when the page closes
-  }, []);
+  }, [load]);
 
   // hide the "order placed" message after a few seconds
   useEffect(() => {
@@ -32,25 +51,48 @@ export default function MyOrders() {
 
   // Put one updated order back into the list
   function replaceOrder(updated) {
-    setOrders((current) => current.map((o) => (o._id === updated._id ? updated : o)));
+    setData((d) => d && { ...d, items: d.items.map((o) => (o._id === updated._id ? updated : o)) });
   }
 
   async function cancelOrder(order) {
-    if (!window.confirm("Cancel this order?")) return;
+    const ok = await confirm({
+      title: "Cancel this order?",
+      message: `Your order for Table ${order.table_no} (৳ ${order.total}) will be cancelled and the kitchen won’t prepare it.`,
+      confirmLabel: "Yes, cancel it",
+      cancelLabel: "Keep my order",
+    });
+    if (!ok) return;
     setError("");
+    setCancelling(order._id);
     try {
       replaceOrder(await api(`/orders/${order._id}/cancel`, "PUT"));
     } catch (err) {
       setError(err.message);
       load(); // refresh, the order may have moved on
+    } finally {
+      setCancelling(null);
     }
   }
+
+  function changePage(fn) {
+    setData(null); // show the skeleton
+    fn();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  const orders = data?.items;
 
   return (
     <>
       <Header />
       <main className="container narrow">
-        <h1 className="page-title">My orders</h1>
+        <div className="page-head">
+          <div>
+            <h1 className="page-title">My orders</h1>
+            {data && data.total > 0 && <p className="muted page-sub">{data.total} order{data.total === 1 ? "" : "s"} so far · updates live</p>}
+          </div>
+        </div>
+
         {showToast && (
           <div className="toast" role="status">
             <svg viewBox="0 0 52 52" className="check" aria-hidden="true"><circle cx="26" cy="26" r="24" /><path d="M14 27l8 8 16-17" /></svg>
@@ -58,7 +100,7 @@ export default function MyOrders() {
           </div>
         )}
         {error && <p className="error">{error}</p>}
-        {orders === null && !error && <><div className="skeleton" /><div className="skeleton" /></>}
+        {data === null && !error && <OrdersSkeleton count={Math.min(perPage, 3)} />}
 
         {orders && orders.length === 0 && (
           <div className="empty-box">
@@ -101,7 +143,9 @@ export default function MyOrders() {
 
               {/* Cancel: only while the order is still "placed" */}
               {order.status === "placed" && (
-                <button className="btn danger block" onClick={() => cancelOrder(order)}>Cancel order</button>
+                <button className="btn danger block" disabled={cancelling === order._id} onClick={() => cancelOrder(order)}>
+                  {cancelling === order._id ? "Cancelling…" : "Cancel order"}
+                </button>
               )}
               {(order.status === "preparing" || order.status === "ready") && (
                 <p className="kitchen-note">The kitchen has started, so this order can’t be cancelled now.</p>
@@ -120,6 +164,18 @@ export default function MyOrders() {
             </article>
           );
         })}
+
+        {data && (
+          <Pagination
+            page={data.page}
+            pages={data.pages}
+            total={data.total}
+            perPage={perPage}
+            label="orders"
+            onPage={(p) => changePage(() => setPage(p))}
+            onPerPage={(n) => changePage(() => { setPerPage(n); setPage(1); })}
+          />
+        )}
       </main>
     </>
   );

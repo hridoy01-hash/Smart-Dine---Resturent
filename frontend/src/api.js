@@ -32,7 +32,11 @@ export async function api(path, method = "GET", body) {
     window.location.href = LOGIN_PAGE[area];
   }
 
-  if (!res.ok) throw new Error(data.error || "Something went wrong");
+  if (!res.ok) {
+    if (data.error) throw new Error(data.error);
+    if (res.status === 404) throw new Error("This feature isn't available on the server yet. Please update (redeploy) the backend.");
+    throw new Error(`Something went wrong (server error ${res.status})`);
+  }
 
   return data;
 }

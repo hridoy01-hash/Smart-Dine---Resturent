@@ -42,9 +42,11 @@ async function addStartingData() {
     console.log("Starting menu added");
   }
 
-  // Admin account (only if it does not exist yet)
+  // Admin account (only if there is no admin yet).
+  // We check the ROLE, not only the phone: the admin can change their phone in Profile settings,
+  // and we must never create a second admin with the default password after that.
   const phone = process.env.ADMIN_PHONE || "01700000000";
-  if (!(await User.findOne({ phone }))) {
+  if (!(await User.exists({ role: "admin" })) && !(await User.exists({ phone }))) {
     await User.create({
       name: process.env.ADMIN_NAME || "Admin",
       phone,

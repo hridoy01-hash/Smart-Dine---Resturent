@@ -3,19 +3,23 @@
 import { Fragment, useState, useEffect } from "react";
 import { api } from "../api.js";
 import Stars from "./Stars.jsx";
+import Pagination, { usePerPage, paginate } from "./Pagination.jsx";
+import { StatsSkeleton, TableSkeleton, HistorySkeleton } from "./Skeleton.jsx";
 
 const fmt = (date) =>
   date ? new Date(date).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
 const fmtDay = (date) => new Date(date).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 
 export default function AdminCustomers() {
-  const [customers, setCustomers] = useState([]);
+  const [customers, setCustomers] = useState(null); // null = loading
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = usePerPage("adminCustomers", 10);
   const [openId, setOpenId] = useState(null);   // whose history is open
   const [history, setHistory] = useState({});   // { customerId: [orders] }
   const [error, setError] = useState("");
 
-  const load = () => api("/admin/customers").then(setCustomers).catch((e) => setError(e.message));
+  const load = () => { setCustomers(null); api("/admin/customers").then(setCustomers).catch((e) => setError(e.message)); };
   useEffect(() => { load(); }, []);
 
   // History button: open or close, and load the orders the first time
@@ -33,34 +37,39 @@ export default function AdminCustomers() {
     }
   }
 
+  const all = customers || [];
   const q = search.trim().toLowerCase();
-  const shown = customers.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q));
+  const matching = all.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q));
 
   // numbers for the cards on top
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
-  const newThisMonth = customers.filter((c) => new Date(c.joinedAt) >= monthStart).length;
-  const hasOrdered = customers.filter((c) => c.orderCount > 0).length;
-  const repeat = customers.filter((c) => c.orderCount - c.cancelledCount >= 2).length;
+  const newThisMonth = all.filter((c) => new Date(c.joinedAt) >= monthStart).length;
+  const hasOrdered = all.filter((c) => c.orderCount > 0).length;
+  const repeat = all.filter((c) => c.orderCount - c.cancelledCount >= 2).length;
+
+  const view = paginate(matching, page, perPage);
+  const shown = view.items;
 
   return (
     <>
-      <div className="page-head">
-        <h1 className="page-title">Customers</h1>
-        <button className="btn ghost small" onClick={load}>Refresh</button>
+      <div className="toolbar">
+        <button className="btn ghost small" onClick={load} disabled={!customers}>Refresh</button>
       </div>
       {error && <p className="error">{error}</p>}
 
+      {!customers && !error && <><StatsSkeleton count={4} /><TableSkeleton rows={6} cols={7} /></>}
+      {customers && <>
       <div className="stat-grid">
-        <div className="stat-card"><div className="stat-label">Total customers</div><div className="stat-value">{customers.length}</div></div>
+        <div className="stat-card"><div className="stat-label">Total customers</div><div className="stat-value">{all.length}</div></div>
         <div className="stat-card"><div className="stat-label">New this month</div><div className="stat-value">{newThisMonth}</div></div>
         <div className="stat-card"><div className="stat-label">Have ordered</div><div className="stat-value">{hasOrdered}</div></div>
         <div className="stat-card"><div className="stat-label">Repeat customers</div><div className="stat-value">{repeat}</div><div className="stat-note">2 or more orders</div></div>
       </div>
 
       <div className="search-row">
-        <input type="search" placeholder="Search by name or phone number" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input type="search" placeholder="Search by name or phone number" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
       </div>
 
       <div className="table-wrap">
@@ -93,7 +102,7 @@ export default function AdminCustomers() {
                 {openId === c._id && (
                   <tr className="history-row">
                     <td colSpan="7">
-                      {!history[c._id] && <p className="muted">Loading…</p>}
+                      {!history[c._id] && <HistorySkeleton />}
                       {history[c._id] && history[c._id].length === 0 && <p className="muted">No orders yet.</p>}
                       {history[c._id] && history[c._id].length > 0 && (
                         <ul className="history-list">
@@ -118,6 +127,17 @@ export default function AdminCustomers() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={view.page}
+        pages={view.pages}
+        total={view.total}
+        perPage={perPage}
+        label="customers"
+        onPage={setPage}
+        onPerPage={(n) => { setPerPage(n); setPage(1); }}
+      />
+      </>}
     </>
   );
 }

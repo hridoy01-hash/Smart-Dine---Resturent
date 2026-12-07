@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import { api } from "../api.js";
 import Stars from "./Stars.jsx";
 import FoodPhoto from "./FoodPhoto.jsx";
+import { AnalyticsSkeleton } from "./Skeleton.jsx";
 
 // 12500 -> "৳ 12,500"
 const money = (n) => "৳ " + Math.round(n).toLocaleString();
@@ -161,17 +162,16 @@ export default function AdminAnalytics() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
-  const load = () => api("/admin/analytics").then(setData).catch((e) => setError(e.message));
+  const load = () => { setData(null); setError(""); api("/admin/analytics").then(setData).catch((e) => setError(e.message)); };
   useEffect(() => { load(); }, []);
 
   return (
     <>
-      <div className="page-head">
-        <h1 className="page-title">Analytics</h1>
-        <button className="btn ghost small" onClick={load}>Refresh</button>
+      <div className="toolbar">
+        <button className="btn ghost small" onClick={load} disabled={!data && !error}>Refresh</button>
       </div>
       {error && <p className="error">{error}</p>}
-      {!data && !error && <p className="muted">Loading…</p>}
+      {!data && !error && <AnalyticsSkeleton />}
       {data && <Report data={data} />}
     </>
   );

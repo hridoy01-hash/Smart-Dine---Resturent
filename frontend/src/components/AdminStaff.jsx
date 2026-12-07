@@ -2,11 +2,15 @@
 
 import { useState, useEffect } from "react";
 import { api } from "../api.js";
+import Avatar from "./Avatar.jsx";
+import { TableSkeleton } from "./Skeleton.jsx";
+import { useConfirm } from "./ConfirmDialog.jsx";
 
 const EMPTY = { name: "", phone: "", password: "" };
 
 export default function AdminStaff() {
-  const [staff, setStaff] = useState([]);
+  const [staff, setStaff] = useState(null); // null = loading
+  const confirm = useConfirm();
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null); // null = we are adding NEW staff
   const [error, setError] = useState("");
@@ -49,7 +53,14 @@ export default function AdminStaff() {
   }
 
   async function handleRemove(person) {
-    if (!window.confirm(`Remove ${person.name}? They will not be able to log in any more.`)) return;
+    const ok = await confirm({
+      title: `Remove ${person.name}?`,
+      message: "They will be logged out and won’t be able to log in any more.",
+      confirmLabel: "Remove staff",
+      cancelLabel: "Keep",
+      icon: "trash",
+    });
+    if (!ok) return;
     setError("");
     try {
       await api(`/admin/staff/${person._id}`, "DELETE");
@@ -62,8 +73,6 @@ export default function AdminStaff() {
 
   return (
     <>
-      <h1 className="page-title">Staff</h1>
-
       <section className="panel">
         <h2>{editingId ? "Edit staff" : "Add a staff member"}</h2>
         <p className="muted hint-line">
@@ -100,7 +109,8 @@ export default function AdminStaff() {
         </form>
       </section>
 
-      <div className="table-wrap">
+      {staff === null && <TableSkeleton rows={3} cols={4} />}
+      {staff && <div className="table-wrap">
         <table>
           <thead>
             <tr><th>Name</th><th>Phone</th><th>Added on</th><th></th></tr>
@@ -111,7 +121,7 @@ export default function AdminStaff() {
             )}
             {staff.map((person) => (
               <tr key={person._id}>
-                <td>{person.name}</td>
+                <td><span className="item-line"><Avatar user={person} size={30} /> {person.name}</span></td>
                 <td>{person.phone}</td>
                 <td>{new Date(person.createdAt).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</td>
                 <td>
@@ -124,7 +134,7 @@ export default function AdminStaff() {
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </>
   );
 }
