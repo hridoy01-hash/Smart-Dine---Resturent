@@ -2,7 +2,7 @@
 
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
-const { User, Menu } = require("./models");
+const { User, Menu, Category } = require("./models");
 
 async function connectDB() {
   const uri = process.env.MONGO_URI;
@@ -40,6 +40,15 @@ async function addStartingData() {
       { name: "Fresh Lime Soda", category: "Drinks", price: 90, emoji: "🍋", description: "Sweet or salty, fizzy and refreshing." },
     ]);
     console.log("Starting menu added");
+  }
+
+  // Starting categories (only if there are none yet).
+  // Keeps the old fixed list, plus any category already used by a dish.
+  if ((await Category.countDocuments()) === 0) {
+    const used = (await Menu.distinct("category")).filter(Boolean);
+    const names = [...new Set(["Rice", "Chicken", "Fast food", "Noodles", "Drinks", ...used])];
+    await Category.insertMany(names.map((name, i) => ({ name, order: i })));
+    console.log("Starting categories added");
   }
 
   // Admin account (only if there is no admin yet).

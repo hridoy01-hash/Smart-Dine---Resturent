@@ -8,7 +8,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
 const connectDB = require("./db");
-const { User, Menu, Order, STATUSES, AVAILABILITY } = require("./models");
+const { User, Menu, Category, Order, STATUSES, AVAILABILITY } = require("./models");
 const { requireLogin, requireAdmin, requireStaff } = require("./middleware");
 
 const app = express();
@@ -163,6 +163,11 @@ app.put("/api/profile/password", requireProfileOwner, safe(async (req, res) => {
 
 app.get("/api/menu", safe(async (req, res) => {
   res.json(await Menu.find());
+}));
+
+// Menu categories, in the order the admin created them
+app.get("/api/categories", safe(async (req, res) => {
+  res.json(await Category.find().sort({ order: 1, createdAt: 1 }));
 }));
 
 // ------------------------- CUSTOMER ORDERS -------------------------
@@ -466,12 +471,21 @@ function menuError(data) {
   return null;
 }
 
+// The dish's category must be one the admin created
+async function categoryError(data) {
+  if (data.category === undefined) return null;
+  data.category = String(data.category).trim();
+  if (!data.category) return "Choose a category";
+  if (!(await Category.exists({ name: data.category }))) return "That category doesn't exist any more. Pick another one.";
+  return null;
+}
+
 // Add a new dish
 app.post("/api/admin/menu", requireAdmin, safe(async (req, res) => {
   const data = pickMenuFields(req.body);
   if (!data.name || data.price === undefined) return res.status(400).json({ error: "Name and price are required" });
 
-  const error = menuError(data);
+  const error = menuError(data) || (await categoryError(data));
   if (error) return res.status(400).json({ error });
 
   data.price = Number(data.price);
@@ -482,7 +496,7 @@ app.post("/api/admin/menu", requireAdmin, safe(async (req, res) => {
 app.put("/api/admin/menu/:id", requireAdmin, safe(async (req, res) => {
   const data = pickMenuFields(req.body);
 
-  const error = menuError(data);
+  const error = menuError(data) || (await categoryError(data));
   if (error) return res.status(400).json({ error });
 
   if (data.price !== undefined) data.price = Number(data.price);
@@ -496,6 +510,78 @@ app.delete("/api/admin/menu/:id", requireAdmin, safe(async (req, res) => {
   const food = await Menu.findByIdAndDelete(req.params.id);
   if (!food) return res.status(404).json({ error: "Dish not found" });
   res.json({ message: "Dish removed" });
+}));
+
+// ------------------------- ADMIN: CATEGORIES -------------------------
+
+// "fast FOOD" and "Fast food" count as the same name
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const sameName = (name) => new RegExp(`^${escapeRegex(name)}$`, "i");
+
+function cleanCategoryName(name) {
+  const clean = String(name || "").trim().replace(/\s+/g, " ");
+  if (!clean) return { error: "Enter a category name" };
+  if (clean.length > 30) return { error: "Keep the category name under 30 characters" };
+  if (clean.toLowerCase() === "all") return { error: "\"All\" is reserved. Choose another name." };
+  return { name: clean };
+}
+
+// Add a category (goes to the end of the list)
+app.post("/api/admin/categories", requireAdmin, safe(async (req, res) => {
+  const { name, error } = cleanCategoryName(req.body.name);
+  if (error) return res.status(400).json({ error });
+  if (await Category.exists({ name: sameName(name) })) return res.status(400).json({ error: `"${name}" already exists` });
+
+  const last = await Category.findOne().sort({ order: -1 });
+  res.status(201).json(await Category.create({ name, order: last ? last.order + 1 : 0 }));
+}));
+
+// Rename a category (its dishes move to the new name too)
+app.put("/api/admin/categories/:id", requireAdmin, safe(async (req, res) => {
+  const { name, error } = cleanCategoryName(req.body.name);
+  if (error) return res.status(400).json({ error });
+
+  const category = await Category.findById(req.params.id);
+  if (!category) return res.status(404).json({ error: "Category not found" });
+  if (await Category.exists({ _id: { $ne: category._id }, name: sameName(name) })) {
+    return res.status(400).json({ error: `"${name}" already exists` });
+  }
+
+  const oldName = category.name;
+  category.name = name;
+  await category.save();
+  await Menu.updateMany({ category: oldName }, { category: name });
+  res.json(category);
+}));
+
+// Remove a category.
+// If dishes still use it, they are moved to another category first (?moveTo=<categoryId>),
+// so no dish is ever left without a category. Without moveTo the delete is refused.
+app.delete("/api/admin/categories/:id", requireAdmin, safe(async (req, res) => {
+  const category = await Category.findById(req.params.id);
+  if (!category) return res.status(404).json({ error: "Category not found" });
+
+  const used = await Menu.countDocuments({ category: category.name });
+  let moved = 0;
+
+  if (used > 0) {
+    const moveTo = req.query.moveTo;
+    if (!moveTo) {
+      return res.status(400).json({
+        error: `${used} dish${used > 1 ? "es use" : " uses"} "${category.name}". Choose a category to move ${used > 1 ? "them" : "it"} to.`,
+        dishes: used,
+      });
+    }
+    if (String(moveTo) === String(category._id)) return res.status(400).json({ error: "Pick a different category to move the dishes to" });
+
+    const target = await Category.findById(moveTo).catch(() => null);
+    if (!target) return res.status(400).json({ error: "The category to move the dishes to was not found" });
+
+    moved = (await Menu.updateMany({ category: category.name }, { category: target.name })).modifiedCount;
+  }
+
+  await category.deleteOne();
+  res.json({ message: "Category removed", moved });
 }));
 
 // ------------------------- ADMIN: STAFF -------------------------

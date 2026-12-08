@@ -29,6 +29,15 @@ const menuSchema = new mongoose.Schema({
   availability: { type: String, enum: AVAILABILITY, default: "available" },
 });
 
+// Menu categories (Rice, Chicken ...). The admin adds / renames / removes them.
+const categorySchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, unique: true, trim: true },
+    order: { type: Number, default: 0 }, // shown in this order (oldest first)
+  },
+  { timestamps: true }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }, // who ordered
@@ -54,5 +63,6 @@ module.exports = {
   AVAILABILITY,
   User: mongoose.model("User", userSchema),
   Menu: mongoose.model("Menu", menuSchema),
+  Category: mongoose.model("Category", categorySchema),
   Order: mongoose.model("Order", orderSchema),
 };

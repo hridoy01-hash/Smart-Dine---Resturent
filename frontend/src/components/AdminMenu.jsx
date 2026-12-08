@@ -5,8 +5,7 @@ import { api } from "../api.js";
 import FoodPhoto from "./FoodPhoto.jsx";
 import { TableSkeleton } from "./Skeleton.jsx";
 import { useConfirm } from "./ConfirmDialog.jsx";
-
-const CATEGORIES = ["Rice", "Chicken", "Fast food", "Noodles", "Drinks"];
+import AdminCategories from "./AdminCategories.jsx";
 
 const AVAILABILITY = [
   { value: "available", label: "Available" },
@@ -14,10 +13,11 @@ const AVAILABILITY = [
   { value: "not_available", label: "Not available" },
 ];
 
-const EMPTY = { name: "", description: "", price: "", category: "Rice", image: "", availability: "available" };
+const EMPTY = { name: "", description: "", price: "", category: "", image: "", availability: "available" };
 
 export default function AdminMenu() {
   const [items, setItems] = useState(null); // null = loading
+  const [categories, setCategories] = useState(null); // null = loading
   const confirm = useConfirm();
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null); // null = we are adding a NEW dish
@@ -25,7 +25,19 @@ export default function AdminMenu() {
   const [message, setMessage] = useState("");
 
   const load = () => api("/menu").then(setItems).catch((e) => setError(e.message));
-  useEffect(() => { load(); }, []);
+  const loadCategories = () => api("/categories").then(setCategories).catch((e) => { setCategories([]); setError(e.message); });
+  useEffect(() => { load(); loadCategories(); }, []);
+
+  const categoryNames = (categories || []).map((c) => c.name);
+
+  // New dish form: pick the first category once they load (or if the chosen one was removed)
+  useEffect(() => {
+    if (editingId || !categories) return;
+    if (!categoryNames.includes(form.category)) setForm((f) => ({ ...f, category: categoryNames[0] || "" }));
+  }, [categories]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // after a rename, dish names in the table change too
+  const reloadAll = () => Promise.all([loadCategories(), load()]);
 
   // handy: update("name") gives a function for the Name input
   const update = (field) => (e) => setForm({ ...form, [field]: e.target.value });
@@ -57,7 +69,7 @@ export default function AdminMenu() {
       name: item.name,
       description: item.description || "",
       price: item.price,
-      category: item.category || "Rice",
+      category: item.category || categoryNames[0] || "",
       image: item.image || "",
       availability: item.availability || "available",
     });
@@ -67,7 +79,7 @@ export default function AdminMenu() {
 
   function cancelEdit() {
     setEditingId(null);
-    setForm(EMPTY);
+    setForm({ ...EMPTY, category: categoryNames[0] || "" });
   }
 
   // Availability drop-down: saves right away
@@ -102,6 +114,8 @@ export default function AdminMenu() {
 
   return (
     <>
+      <AdminCategories categories={categories} items={items} onChange={reloadAll} />
+
       <section className="panel">
         <h2>{editingId ? "Edit dish" : "Add a new dish"}</h2>
         <form onSubmit={handleSubmit}>
@@ -113,8 +127,11 @@ export default function AdminMenu() {
               <input type="number" min="1" value={form.price} onChange={update("price")} required />
             </label>
             <label>Category
-              <select value={form.category} onChange={update("category")}>
-                {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+              <select value={form.category} onChange={update("category")} required>
+                {categoryNames.length === 0 && <option value="">Add a category first</option>}
+                {/* an old dish whose category no longer exists still shows it until changed */}
+                {form.category && !categoryNames.includes(form.category) && <option value={form.category}>{form.category} (removed)</option>}
+                {categoryNames.map((c) => <option key={c}>{c}</option>)}
               </select>
             </label>
             <label>Image link (URL)

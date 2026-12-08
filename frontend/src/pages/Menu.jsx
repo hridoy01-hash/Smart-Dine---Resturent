@@ -11,8 +11,15 @@ import { MenuSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../api.js";
 import { useCart, useFavorites, useTable } from "../store.js";
 
-const CATEGORIES = ["All", "Rice", "Chicken", "Fast food", "Noodles", "Drinks"];
-const TINTS = { Rice: "#fde3d3", Chicken: "#fdf0c4", "Fast food": "#dfeafb", Noodles: "#e4f3df", Drinks: "#dff3f3" };
+// Card background colour, picked from the category name (no names are hardcoded),
+// so a category always gets the same colour, including ones the admin adds later.
+const PALETTE = ["#fde3d3", "#fdf0c4", "#dfeafb", "#e4f3df", "#dff3f3", "#f3e3fb", "#fde0ea", "#e8e6fb", "#f6ecdc"];
+function tintFor(category) {
+  if (!category) return "#eee";
+  let h = 0;
+  for (const ch of category) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
 const TABLES = [1, 2, 3, 4, 5, 6, 7, 8];
 const SORTS = {
   recommended: { label: "Recommended", fn: null },
@@ -33,6 +40,7 @@ function Stepper({ qty, name, onMinus, onPlus, small = false }) {
 
 export default function Menu() {
   const [menu, setMenu] = useState(null); // null = loading
+  const [categoryList, setCategoryList] = useState(null); // from the admin; null = not loaded
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("recommended");
@@ -48,6 +56,7 @@ export default function Menu() {
   // Load the menu from the backend once
   useEffect(() => {
     api("/menu").then(setMenu).catch((e) => setError(e.message));
+    api("/categories").then((list) => setCategoryList(list.map((c) => c.name))).catch(() => setCategoryList(null));
   }, []);
 
   // Drop saved cart items that were removed from the menu or are no longer available
@@ -64,6 +73,13 @@ export default function Menu() {
   }, [location.hash, menu]);
 
   const all = menu || [];
+
+  // Pills: the admin's categories. If the server can't send them, fall back to
+  // the categories the dishes use.
+  const categories = ["All", ...(categoryList || [...new Set(all.map((m) => m.category).filter(Boolean))])];
+  useEffect(() => {
+    if (category !== "All" && (categoryList || menu) && !categories.includes(category)) setCategory("All");
+  }, [categoryList, menu]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -142,7 +158,7 @@ export default function Menu() {
             </div>
 
             <div className="pills">
-              {CATEGORIES.map((c) => (
+              {categories.map((c) => (
                 <button key={c} className={c === category ? "pill active" : "pill"} onClick={() => setCategory(c)}>
                   {c}
                 </button>
@@ -159,7 +175,7 @@ export default function Menu() {
 
                 return (
                   <article className={notAvailable ? "dish off" : "dish"} key={item._id} style={{ "--i": index }}>
-                    <div className="dish-img" style={{ background: TINTS[item.category] || "#eee" }}>
+                    <div className="dish-img" style={{ background: tintFor(item.category) }}>
                       <FoodPhoto image={item.image} emoji={item.emoji} name={item.name} />
                       {late && <span className="tag late">Running late</span>}
                       {notAvailable && <span className="tag off">Not available</span>}
