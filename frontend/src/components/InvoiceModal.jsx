@@ -103,6 +103,7 @@ export default function InvoiceModal({ order, onClose, onUpdated }) {
         <div className="invoice-body">
           {/* ---------- the paper (this part is printed) ---------- */}
           <div className="invoice-paper">
+            <span className="inv-watermark" aria-hidden="true">PAID</span>
             <div className="inv-head">
               <div className="inv-brand"><BrandMark /> <strong>{businessName}</strong></div>
               <div className="inv-title">

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { saveLogin } from "../auth.js";
+import { afterLoginPath, takePendingScan } from "../store.js";
 import AuthLayout from "../components/AuthLayout.jsx";
 
 // One login page used 3 times:
@@ -30,6 +31,7 @@ export default function Login({ area = "customer" }) {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const notice = useLocation().state?.message; // set by the reset password page
+  const [scan] = useState(() => (area === "customer" ? takePendingScan({ keep: true }) : null)); // came from a table QR?
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -42,7 +44,7 @@ export default function Login({ area = "customer" }) {
       if (data.user.role !== area) throw new Error(WRONG_PAGE[area]);
 
       saveLogin(data, area);
-      navigate(HOME[area]);
+      navigate(area === "customer" ? afterLoginPath() : HOME[area], { replace: area === "customer" });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -53,6 +55,7 @@ export default function Login({ area = "customer" }) {
   return (
     <AuthLayout admin={area !== "customer"} title={TEXT[area].title} subtitle={TEXT[area].subtitle}>
       {notice && area === "customer" && <p className="ok" role="status">{notice}</p>}
+      {scan && <p className="scan-note" role="status">Log in to order from <strong>Table {scan.number}</strong>.</p>}
       <form onSubmit={handleSubmit}>
         <label>Phone number
           <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01XXXXXXXXX" required />

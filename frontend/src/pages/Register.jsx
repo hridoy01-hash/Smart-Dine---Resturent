@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { saveLogin } from "../auth.js";
+import { afterLoginPath, takePendingScan } from "../store.js";
 import AuthLayout from "../components/AuthLayout.jsx";
 
 export default function Register() {
@@ -11,6 +12,7 @@ export default function Register() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const [scan] = useState(() => takePendingScan({ keep: true })); // came from a table QR?
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -19,7 +21,7 @@ export default function Register() {
     try {
       const data = await api("/register", "POST", { name, phone, password });
       saveLogin(data);
-      navigate("/");
+      navigate(afterLoginPath(), { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -29,6 +31,7 @@ export default function Register() {
 
   return (
     <AuthLayout title="Create your account" subtitle="You only need a name, a phone number and a password.">
+      {scan && <p className="scan-note" role="status">Create your account to order from <strong>Table {scan.number}</strong>.</p>}
       <form onSubmit={handleSubmit}>
         <label>Full name
           <input value={name} onChange={(e) => setName(e.target.value)} required />

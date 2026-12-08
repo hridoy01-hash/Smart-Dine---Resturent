@@ -74,6 +74,26 @@ const couponSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// A restaurant table with its secret QR code (see tables.js)
+const tableSchema = new mongoose.Schema(
+  {
+    number: { type: Number, required: true, unique: true, min: 1 },
+    label: { type: String, default: "" },               // e.g. "Window seat"
+    active: { type: Boolean, default: true },           // disabled tables can't be scanned or ordered from
+    tokenHash: { type: String, required: true, unique: true }, // SHA-256 of the secret QR token
+    tokenEnc: { type: String, required: true },          // the token, encrypted, so the admin can print it again
+    qrVersion: { type: Number, default: 1 },             // +1 on regenerate: old QR + old sessions stop working
+    qrCreatedAt: Date,
+    bookedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    bookedAt: Date,
+    scans: { type: Number, default: 0 },
+    lastScanAt: Date,
+    failedScans: { type: Number, default: 0 },           // wrong / old QR links that claimed this table
+    lastFailedAt: Date,
+  },
+  { timestamps: true }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }, // who ordered
@@ -96,6 +116,10 @@ const orderSchema = new mongoose.Schema(
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     assignedAt: Date,
 
+    // the verified table (from the customer's QR table session) and when the admin completed the order
+    table: { type: mongoose.Schema.Types.ObjectId, ref: "Table" },
+    completedAt: { type: Date, default: null },
+
     // customer rating (only after the order is served)
     rating: { type: Number, min: 1, max: 5 },
     feedback: String,
@@ -113,4 +137,5 @@ module.exports = {
   Settings: mongoose.model("Settings", settingsSchema),
   Coupon: mongoose.model("Coupon", couponSchema),
   Order: mongoose.model("Order", orderSchema),
+  Table: mongoose.model("Table", tableSchema),
 };

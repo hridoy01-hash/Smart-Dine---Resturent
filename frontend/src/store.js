@@ -105,7 +105,42 @@ export function useAppliedCoupon() {
   return useStored("coupon", null);
 }
 
-// The table the customer is sitting at
-export function useTable() {
-  return useStored("table", 1);
+// ------------------------- table (from the QR code) -------------------------
+// { token, number, label, status, expiresAt } after a QR scan, or null.
+// The token is signed by the server, so changing anything here only makes orders fail:
+// the server decides the table from the token, never from the browser.
+
+const validSession = (s) => (s && s.token && s.expiresAt > Date.now() ? s : null);
+
+export function useTableSession() {
+  const [session, setSession] = useStored("tableSession", null);
+  return [validSession(session), setSession];
+}
+
+// Headers for calls that need the verified table (placing an order)
+export function tableHeaders(session) {
+  return session?.token ? { "X-Table-Session": session.token } : {};
+}
+
+// A QR scanned before logging in is kept here (this tab only) until login / register is done
+const PENDING = "pending_table_scan";
+
+export function savePendingScan(number, token) {
+  sessionStorage.setItem(PENDING, JSON.stringify({ number, token, at: Date.now() }));
+}
+
+export function takePendingScan({ keep = false } = {}) {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(PENDING) || "null");
+    if (!keep) sessionStorage.removeItem(PENDING);
+    return p && Date.now() - p.at < 30 * 60 * 1000 ? p : null; // 30 minutes
+  } catch {
+    return null;
+  }
+}
+
+// Where to go after login / register: back to the scanned table, or the menu
+export function afterLoginPath() {
+  const p = takePendingScan();
+  return p ? `/t/${encodeURIComponent(p.number)}/${encodeURIComponent(p.token)}` : "/";
 }

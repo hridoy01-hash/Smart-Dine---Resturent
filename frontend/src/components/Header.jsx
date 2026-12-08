@@ -6,7 +6,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { logout, useUser } from "../auth.js";
 import Avatar from "./Avatar.jsx";
 import Icon from "./Icon.jsx";
-import { useCart, useTable } from "../store.js";
+import { useCart, useTableSession } from "../store.js";
 import { useSettings } from "../settings.js";
 
 const LINKS = [
@@ -48,7 +48,7 @@ export default function Header() {
   const accountRef = useRef(null);
   const { businessName } = useSettings();
   const { cart } = useCart();
-  const [tableNo] = useTable();
+  const [tableSession] = useTableSession(); // from the table's QR code
   const cartCount = Object.values(cart).reduce((a, b) => a + b, 0);
 
   // close menus when the page changes
@@ -105,9 +105,15 @@ export default function Header() {
         </nav>
 
         <div className="c-right">
-          <button className="c-table" onClick={goToCart} title="Change your table">
-            <Icon name="table" size={17} /> Table {tableNo}
-          </button>
+          {tableSession ? (
+            <button className="c-table" onClick={goToCart} title={`You are ordering from Table ${tableSession.number}. Scan another table’s QR code to move.`}>
+              <Icon name="lock" size={16} /> Table {tableSession.number}
+            </button>
+          ) : (
+            <button className="c-table missing" onClick={goToCart} title="Scan the QR code on your table to order">
+              <Icon name="table" size={17} /> <span className="c-table-text">Scan table QR</span>
+            </button>
+          )}
           <button className="icon-btn c-cart" onClick={goToCart} aria-label={`Your order, ${cartCount} item${cartCount === 1 ? "" : "s"}`}>
             <Icon name="cart" size={21} />
             {cartCount > 0 && <span className="c-cart-badge" key={cartCount}>{cartCount > 99 ? "99+" : cartCount}</span>}

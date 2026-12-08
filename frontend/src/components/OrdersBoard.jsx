@@ -71,7 +71,7 @@ function AssignBox({ order, staff, onAssigned }) {
 
   return (
     <form className={current ? "assign-box" : "assign-box new"} onSubmit={save}>
-      {!current && <p className="assign-title"><Icon name="alert" size={16} /> New order · approve it and choose who handles it</p>}
+      {!current && <p className="assign-title"><Icon name="alert" size={16} /> New order · approve it and choose Staff</p>}
       {staff && staff.length === 0 ? (
         <p className="muted small-note">Add a staff member first (Staff section), then assign this order.</p>
       ) : (
@@ -91,7 +91,7 @@ function AssignBox({ order, staff, onAssigned }) {
   );
 }
 
-export default function OrdersBoard({ canCancel = false, canInvoice = false, canAssign = false, storageKey = "orders", showTitle = true }) {
+export default function OrdersBoard({ canCancel = false, canInvoice = false, canAssign = false, canComplete = false, storageKey = "orders", showTitle = true }) {
   const [data, setData] = useState(null); // null = loading
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
@@ -100,6 +100,7 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
   const [busyId, setBusyId] = useState(null);
   const [invoice, setInvoice] = useState(null); // order whose invoice is open
   const [staff, setStaff] = useState(null);     // staff list (admin only), for assigning
+  const [notice, setNotice] = useState("");     // e.g. "Table 5 is free again"
   const confirm = useConfirm();
 
   const latest = useRef(0); // ignore answers to older requests (e.g. after switching page)
@@ -155,6 +156,38 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
     }
   }
 
+  // Admin: the customer has finished (and paid). Frees the table when no other order is open there.
+  // (Printing the invoice never frees a table.)
+  async function completeOrder(order) {
+    const ok = await confirm({
+      title: `Complete Table ${order.table_no}'s order?`,
+      message: "Mark this order as completed (the customer has finished and paid). If it is the last open order at this table, the table becomes free for the next customer.",
+      confirmLabel: "Complete order",
+      cancelLabel: "Not yet",
+      tone: "neutral",
+      icon: "check",
+    });
+    if (!ok) return;
+    setError("");
+    setNotice("");
+    setBusyId(order._id);
+    try {
+      const res = await api(`/admin/orders/${order._id}/complete`, "PUT");
+      replaceOrder(res.order);
+      setNotice(res.released
+        ? `Order completed. Table ${order.table_no} is free again.`
+        : res.stillOpen > 0
+          ? `Order completed. Table ${order.table_no} stays booked: ${res.stillOpen} more open order${res.stillOpen === 1 ? "" : "s"} there.`
+          : "Order completed.");
+      load();
+    } catch (err) {
+      setError(err.message);
+      load();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function cancelOrder(order) {
     const ok = await confirm({
       title: `Cancel Table ${order.table_no}'s order?`,
@@ -184,6 +217,7 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
     <>
       {showTitle && <h1 className="page-title">Orders</h1>}
       {error && <p className="error">{error}</p>}
+      {notice && <p className="ok" role="status">{notice}</p>}
 
       <div className="tabs" role="tablist">
         {tabs.map((s) => (
@@ -280,8 +314,14 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
                         <button className="btn block" disabled={busy} onClick={() => moveToNext(order)}>
                           {busy ? "Saving…" : NEXT[order.status].button}
                         </button>
+                      ) : order.completedAt ? (
+                        <p className="completed"><Icon name="check" size={16} /> Completed</p>
+                      ) : canComplete ? (
+                        <button className="btn block complete-btn" disabled={busy} onClick={() => completeOrder(order)}>
+                          {busy ? "Saving…" : <><Icon name="check" size={16} /> Complete order</>}
+                        </button>
                       ) : (
-                        <p className="completed">Completed</p>
+                        <p className="completed">Served</p>
                       )}
                       {canCancel && NEXT[order.status] && (
                         <button className="btn danger block" disabled={busy} onClick={() => cancelOrder(order)}>Cancel order</button>

@@ -11,8 +11,10 @@ const connectDB = require("./db");
 const { User, Menu, Category, Settings, Coupon, Order, STATUSES, AVAILABILITY } = require("./models");
 const { requireLogin, requireAdmin, requireStaff } = require("./middleware");
 const mongoose = require("mongoose");
+const { registerTableRoutes, tableFromSession, bookTable, undoBooking } = require("./tables");
 
 const app = express();
+app.set("trust proxy", 1); // behind Render's proxy: req.ip is the real visitor (used by rate limiting)
 app.use(cors());
 app.use(express.json());
 
@@ -286,11 +288,16 @@ app.post("/api/coupons/check", requireLogin, safe(async (req, res) => {
 // ------------------------- CUSTOMER ORDERS -------------------------
 
 // Place an order. We read the prices from the database (never trust prices sent by the browser).
+// The table comes from the customer's verified QR table session, never from the request body.
 app.post("/api/orders", requireLogin, safe(async (req, res) => {
-  const { table_no, items } = req.body;
-  if (!table_no || !Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: "Choose a table and at least one item" });
+  const { items } = req.body;
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: "Add at least one item" });
   }
+
+  const session = await tableFromSession(req);
+  if (session.error) return res.status(session.status).json({ code: session.code, error: session.error });
+  const table = session.table;
 
   const orderItems = [];
   for (const item of items) {
@@ -305,7 +312,7 @@ app.post("/api/orders", requireLogin, safe(async (req, res) => {
   if (orderItems.length === 0) return res.status(400).json({ error: "Those items are not on the menu" });
 
   const subtotal = orderItems.reduce((sum, i) => sum + i.price * i.qty, 0);
-  const data = { user: req.user.id, table_no: Number(table_no), items: orderItems, subtotal, discount: 0, total: subtotal };
+  const data = { user: req.user.id, table: table._id, table_no: table.number, items: orderItems, subtotal, discount: 0, total: subtotal };
 
   // optional coupon (checked here again: never trust the browser)
   if (req.body.coupon_code) {
@@ -317,7 +324,17 @@ app.post("/api/orders", requireLogin, safe(async (req, res) => {
     });
   }
 
-  const order = await Order.create(data);
+  // book the table (atomic: two customers can never get the same table)
+  const booking = await bookTable(table, req.user.id);
+  if (booking.error) return res.status(409).json({ code: "TABLE_BOOKED", error: booking.error });
+
+  let order;
+  try {
+    order = await Order.create(data);
+  } catch (err) {
+    if (booking.newlyBooked) await undoBooking(table, req.user.id, booking.bookedAt);
+    throw err;
+  }
   res.status(201).json(order);
 }));
 
@@ -955,6 +972,10 @@ app.delete("/api/admin/staff/:id", requireAdmin, safe(async (req, res) => {
   );
   res.json({ message: "Staff removed" });
 }));
+
+// ------------------------- TABLES & QR CODES -------------------------
+
+registerTableRoutes(app, safe);
 
 // ------------------------- START -------------------------
 

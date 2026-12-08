@@ -2,6 +2,7 @@
 //   /              menu (customer)          /login         customer login
 //   /orders        my orders (customer)     /register      create account
 //   /coupons       my coupons (customer)
+//   /t/:number/:token  table QR code: verifies the table, then opens the menu
 //   /profile       profile settings (customer)
 //   /reset-password  forgot password (customer)
 //   /staff         staff dashboard          /staff/login   staff login
@@ -15,6 +16,7 @@ import ResetPassword from "./pages/ResetPassword.jsx";
 import Menu from "./pages/Menu.jsx";
 import MyOrders from "./pages/MyOrders.jsx";
 import Coupons from "./pages/Coupons.jsx";
+import TableScan from "./pages/TableScan.jsx";
 import Profile from "./pages/Profile.jsx";
 import Admin from "./pages/Admin.jsx";
 import Staff from "./pages/Staff.jsx";
@@ -38,6 +40,8 @@ export default function App() {
       <Route path="/login" element={<Login area="customer" />} />
       <Route path="/register" element={<Register />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/t/:number/:token" element={<TableScan />} />
+      <Route path="/t/:number" element={<TableScan />} />
       <Route path="/" element={<RequireUser><Menu /></RequireUser>} />
       <Route path="/orders" element={<RequireUser><MyOrders /></RequireUser>} />
       <Route path="/coupons" element={<RequireUser><Coupons /></RequireUser>} />

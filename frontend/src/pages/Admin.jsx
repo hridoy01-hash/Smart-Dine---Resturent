@@ -1,5 +1,5 @@
 // Super admin dashboard: a left sidebar (like a professional admin panel) and the content on the right.
-// Sections: Orders, Analytics, Menu, Customers, Staff, Coupons & discounts, Content, Profile.
+// Sections: Orders, Analytics, Tables & QR codes, Menu, Customers, Staff, Coupons & discounts, Content, Profile.
 // The open section is kept in the address (?tab=menu) so a refresh stays on it.
 //
 // Desktop: the sidebar can be collapsed to icons only.
@@ -18,6 +18,7 @@ import Icon from "../components/Icon.jsx";
 import { BrandMark } from "../components/Header.jsx";
 import AdminContent from "../components/AdminContent.jsx";
 import AdminCoupons from "../components/AdminCoupons.jsx";
+import AdminTables from "../components/AdminTables.jsx";
 import { useSettings } from "../settings.js";
 import { useConfirm } from "../components/ConfirmDialog.jsx";
 import { logout, useUser } from "../auth.js";
@@ -25,6 +26,7 @@ import { logout, useUser } from "../auth.js";
 const SECTIONS = [
   { key: "orders", label: "Orders", icon: "orders", group: "Operations", sub: "Every table’s order, live" },
   { key: "analytics", label: "Analytics", icon: "chart", group: "Operations", sub: "Sales, top dishes and ratings" },
+  { key: "tables", label: "Tables & QR codes", icon: "table", group: "Operations", sub: "Every table’s QR code, who is sitting where, and freeing tables" },
   { key: "menu", label: "Menu", icon: "menu", group: "Manage", sub: "Add, edit and price your dishes" },
   { key: "customers", label: "Customers", icon: "users", group: "Manage", sub: "Who orders, how often and how much" },
   { key: "staff", label: "Staff", icon: "staff", group: "Manage", sub: "Kitchen and floor accounts" },
@@ -145,8 +147,9 @@ export default function Admin() {
 
         <main className="admin-content" key={section.key}>
           <p className="section-sub muted">{section.sub}</p>
-          {section.key === "orders" && <OrdersBoard canCancel canInvoice canAssign storageKey="adminOrders" showTitle={false} />}
+          {section.key === "orders" && <OrdersBoard canCancel canInvoice canAssign canComplete storageKey="adminOrders" showTitle={false} />}
           {section.key === "analytics" && <AdminAnalytics />}
+          {section.key === "tables" && <AdminTables />}
           {section.key === "menu" && <AdminMenu />}
           {section.key === "customers" && <AdminCustomers />}
           {section.key === "staff" && <AdminStaff />}

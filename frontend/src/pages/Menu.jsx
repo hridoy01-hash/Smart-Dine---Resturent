@@ -9,7 +9,7 @@ import FoodPhoto from "../components/FoodPhoto.jsx";
 import Icon from "../components/Icon.jsx";
 import { MenuSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../api.js";
-import { useAppliedCoupon, useCart, useFavorites, useTable } from "../store.js";
+import { tableHeaders, useAppliedCoupon, useCart, useFavorites, useTableSession } from "../store.js";
 import { couponDiscount, couponValue } from "../coupons.js";
 import { useSettings } from "../settings.js";
 
@@ -22,7 +22,15 @@ function tintFor(category) {
   for (const ch of category) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return PALETTE[h % PALETTE.length];
 }
-const TABLES = [1, 2, 3, 4, 5, 6, 7, 8];
+// What the customer sees about their table
+const TABLE_STATUS = {
+  available: { label: "Available", tone: "ok" },
+  yours: { label: "Booked by you", tone: "ok" },
+  booked: { label: "Booked by someone else", tone: "bad" },
+  disabled: { label: "Not taking orders", tone: "bad" },
+};
+// errors that mean "the table session is no longer valid: scan again"
+const SCAN_AGAIN = ["NO_TABLE", "TABLE_EXPIRED", "TABLE_INVALID"];
 const SORTS = {
   recommended: { label: "Recommended", fn: null },
   priceLow: { label: "Price: low to high", fn: (a, b) => a.price - b.price },
@@ -51,9 +59,11 @@ export default function Menu() {
   const [placing, setPlacing] = useState(false);
   const { cart, setCart, changeQty, removeItem, clearCart } = useCart();
   const { favorites, isFavorite, toggleFavorite } = useFavorites();
-  const [tableNo, setTableNo] = useTable();
+  const [tableSession, setTableSession] = useTableSession(); // set only by scanning the table's QR code
+  const [tableNote, setTableNote] = useState("");             // why the table session was dropped
   const navigate = useNavigate();
   const location = useLocation();
+  const [joined, setJoined] = useState(() => location.state?.joinedTable || null); // "You're at Table 5" toast
   const site = useSettings(); // hero heading, text and image from Admin › Content
   const [applied, setApplied] = useAppliedCoupon(); // coupon on the cart (saved per customer)
   const [couponInput, setCouponInput] = useState("");
@@ -94,6 +104,33 @@ export default function Menu() {
       setApplying(false);
     }
   }
+
+  // Is the scanned table still valid and free? Checked now and every 20 seconds,
+  // so a table booked by someone else (or a regenerated QR) shows up without a refresh.
+  const sessionToken = tableSession?.token;
+  useEffect(() => {
+    if (!sessionToken) return;
+    let alive = true;
+    const check = () =>
+      api("/tables/current", "GET", undefined, { "X-Table-Session": sessionToken })
+        .then((res) => alive && setTableSession((s) => (s && s.token === sessionToken ? { ...s, number: res.table.number, label: res.table.label, status: res.table.status } : s)))
+        .catch((err) => {
+          if (!alive) return;
+          if (SCAN_AGAIN.includes(err.code)) { setTableSession(null); setTableNote(err.message); }
+          else if (err.code === "TABLE_DISABLED") setTableSession((s) => s && { ...s, status: "disabled" });
+        });
+    check();
+    const timer = setInterval(check, 20000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [sessionToken]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // hide the "You're at Table N" message after a few seconds, and drop it from the history entry
+  useEffect(() => {
+    if (!joined) return;
+    navigate(location.pathname + location.hash, { replace: true, state: null });
+    const t = setTimeout(() => setJoined(null), 5000);
+    return () => clearTimeout(t);
+  }, [joined]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Drop saved cart items that were removed from the menu or are no longer available
   useEffect(() => {
@@ -138,20 +175,28 @@ export default function Menu() {
   // Dish shown in the big circle: first one with a photo, otherwise the first dish's emoji
   const featured = all.find((m) => m.image && m.availability !== "not_available") || all[0];
 
+  const tableStatus = tableSession ? TABLE_STATUS[tableSession.status] || TABLE_STATUS.available : null;
+  const tableBlocked = !tableSession || tableSession.status === "booked" || tableSession.status === "disabled";
+
   async function placeOrder() {
     setError("");
+    if (!tableSession) return setError("Please scan the QR code on your table to place an order.");
     setPlacing(true);
     try {
+      // no table number is sent: the server reads the table from the signed table session
       await api("/orders", "POST", {
-        table_no: tableNo,
         items: cartItems.map((i) => ({ menu_id: i._id, qty: i.qty })),
         coupon_code: couponOk ? applied.code : undefined,
-      });
+      }, tableHeaders(tableSession));
       clearCart();
       setApplied(null);
+      setTableSession((s) => s && { ...s, status: "yours" });
       navigate("/orders", { state: { placed: true } }); // show the progress page
     } catch (err) {
-      setError(err.message);
+      if (SCAN_AGAIN.includes(err.code)) { setTableSession(null); setTableNote(err.message); }
+      else if (err.code === "TABLE_BOOKED") { setTableSession((s) => s && { ...s, status: "booked" }); setError(err.message); }
+      else if (err.code === "TABLE_DISABLED") { setTableSession((s) => s && { ...s, status: "disabled" }); setError(err.message); }
+      else setError(err.message);
       setPlacing(false);
     }
   }
@@ -167,6 +212,11 @@ export default function Menu() {
     <>
       <Header />
       <main className="container">
+        {joined && (
+          <div className="toast" role="status">
+            <Icon name="check" size={20} /> <span>Table verified. You’re ordering from Table {joined}.</span>
+          </div>
+        )}
         <section className="hero">
           <div className="hero-text">
             <h1>{site.heroTitle}</h1>
@@ -257,11 +307,32 @@ export default function Menu() {
           <aside className="cart" id="cart">
             <h2>Your order</h2>
 
-            <label>Your table
-              <select value={tableNo} onChange={(e) => setTableNo(Number(e.target.value))}>
-                {TABLES.map((t) => <option key={t} value={t}>Table {t}</option>)}
-              </select>
-            </label>
+            {/* the table comes ONLY from the QR code on the table: it can't be picked here */}
+            {tableSession ? (
+              <div className={`table-lock ${tableStatus.tone}`}>
+                <span className="table-lock-icon"><Icon name="lock" size={18} /></span>
+                <div>
+                  <small>You are ordering from</small>
+                  <strong>Table {tableSession.number}{tableSession.label ? <em> · {tableSession.label}</em> : null}</strong>
+                </div>
+                <span className={`table-pill ${tableStatus.tone}`}>{tableStatus.label}</span>
+                <p className="table-lock-note">
+                  {tableSession.status === "booked"
+                    ? "This table is booked by another customer. Please ask a staff member for a free table and scan its QR code."
+                    : tableSession.status === "disabled"
+                      ? "This table isn’t taking orders right now. Please ask a staff member."
+                      : "Moved to another table? Scan the QR code on your new table."}
+                </p>
+              </div>
+            ) : (
+              <div className="table-lock missing" role="status">
+                <span className="table-lock-icon"><Icon name="table" size={18} /></span>
+                <div>
+                  <strong>Please scan the QR code on your table to place an order.</strong>
+                  <small>{tableNote || "You can look through the menu and fill your cart now."}</small>
+                </div>
+              </div>
+            )}
 
             {cartItems.length === 0 ? (
               <p className="muted empty">Nothing here yet. Tap “Add” on a dish to start your order.</p>
@@ -314,8 +385,8 @@ export default function Menu() {
             {discount > 0 && <div className="cart-sub discount"><span>Discount ({applied.code})</span><span>− ৳ {discount}</span></div>}
             <div className="cart-total"><span>Total</span><strong key={total} className="bump">৳ {total}</strong></div>
             {error && <p className="error" role="alert">{error}</p>}
-            <button className="btn block cart-place" disabled={cartItems.length === 0 || placing} onClick={placeOrder}>
-              {placing ? "Sending…" : "Place order"}
+            <button className="btn block cart-place" disabled={cartItems.length === 0 || placing || tableBlocked} onClick={placeOrder}>
+              {placing ? "Sending…" : !tableSession ? "Scan your table’s QR code to order" : tableBlocked ? "Can’t order from this table" : `Place order · Table ${tableSession.number}`}
             </button>
           </aside>
         </div>

@@ -2,7 +2,8 @@
 
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
-const { User, Menu, Category } = require("./models");
+const { User, Menu, Category, Table } = require("./models");
+const { newQr } = require("./tables");
 
 async function connectDB() {
   const uri = process.env.MONGO_URI;
@@ -49,6 +50,12 @@ async function addStartingData() {
     const names = [...new Set(["Rice", "Chicken", "Fast food", "Noodles", "Drinks", ...used])];
     await Category.insertMany(names.map((name, i) => ({ name, order: i })));
     console.log("Starting categories added");
+  }
+
+  // Starting tables 1-8, each with its own secret QR code (only if there are no tables yet)
+  if ((await Table.countDocuments()) === 0) {
+    await Table.insertMany([1, 2, 3, 4, 5, 6, 7, 8].map((number) => ({ number, ...newQr() })));
+    console.log("Starting tables 1-8 added (print their QR codes in Admin › Tables & QR codes)");
   }
 
   // Admin account (only if there is no admin yet).

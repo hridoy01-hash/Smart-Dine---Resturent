@@ -12,7 +12,9 @@ const LOGIN_PAGE = {
   admin: "/admin/login",
 };
 
-export async function api(path, method = "GET", body) {
+// headers: extra headers, e.g. { "X-Table-Session": ... } (see tableHeaders() in store.js)
+// A failed call throws an Error with .message (and .code when the server sends one).
+export async function api(path, method = "GET", body, headers = {}) {
   const token = getToken();
 
   const res = await fetch(API + path, {
@@ -20,6 +22,7 @@ export async function api(path, method = "GET", body) {
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...headers,
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -33,7 +36,7 @@ export async function api(path, method = "GET", body) {
   }
 
   if (!res.ok) {
-    if (data.error) throw new Error(data.error);
+    if (data.error) throw Object.assign(new Error(data.error), { code: data.code, status: res.status });
     if (res.status === 404) throw new Error("This feature isn't available on the server yet. Please update (redeploy) the backend.");
     throw new Error(`Something went wrong (server error ${res.status})`);
   }
