@@ -38,6 +38,21 @@ const categorySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Website content the admin can change (one document only, key "site").
+// Empty values mean "use the built-in default" on the frontend.
+const settingsSchema = new mongoose.Schema(
+  {
+    key: { type: String, default: "site", unique: true },
+    businessName: { type: String, default: "" },
+    logo: { type: String, default: "" },      // image link (URL)
+    favicon: { type: String, default: "" },   // image link (URL)
+    heroTitle: { type: String, default: "" },
+    heroText: { type: String, default: "" },
+    heroImage: { type: String, default: "" }, // image link (URL)
+  },
+  { timestamps: true }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }, // who ordered
@@ -64,5 +79,6 @@ module.exports = {
   User: mongoose.model("User", userSchema),
   Menu: mongoose.model("Menu", menuSchema),
   Category: mongoose.model("Category", categorySchema),
+  Settings: mongoose.model("Settings", settingsSchema),
   Order: mongoose.model("Order", orderSchema),
 };

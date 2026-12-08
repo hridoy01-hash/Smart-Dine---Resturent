@@ -1,10 +1,14 @@
 // The two-column layout shared by the login and register pages.
 
+import { BrandMark } from "./Header.jsx";
+import { useSettings } from "../settings.js";
+
 export default function AuthLayout({ admin, title, subtitle, children }) {
+  const { businessName } = useSettings();
   return (
     <div className="auth">
       <div className={admin ? "auth-side admin" : "auth-side"}>
-        <span className="brand-light">Corner Table</span>
+        <span className="brand-light auth-brand"><BrandMark light /> {businessName}</span>
         <div>
           <h1>{admin ? "Run the kitchen, one order at a time." : "Order from your table."}</h1>
           <p>

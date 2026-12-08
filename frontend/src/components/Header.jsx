@@ -7,6 +7,7 @@ import { logout, useUser } from "../auth.js";
 import Avatar from "./Avatar.jsx";
 import Icon from "./Icon.jsx";
 import { useCart, useTable } from "../store.js";
+import { useSettings } from "../settings.js";
 
 const LINKS = [
   { to: "/", label: "Menu", icon: "menu", end: true },
@@ -14,7 +15,19 @@ const LINKS = [
   { to: "/profile", label: "Profile", icon: "settings" },
 ];
 
+// The logo: the admin's image (Admin › Content), or the built-in fork & knife icon
 export function BrandMark({ light = false }) {
+  const { logo } = useSettings();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [logo]);
+
+  if (logo && !failed) {
+    return (
+      <span className="brand-mark image" aria-hidden="true">
+        <img src={logo} alt="" onError={() => setFailed(true)} />
+      </span>
+    );
+  }
   return (
     <span className={light ? "brand-mark light" : "brand-mark"} aria-hidden="true">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -32,6 +45,7 @@ export default function Header() {
   const [accountOpen, setAccountOpen] = useState(false); // desktop dropdown
   const [scrolled, setScrolled] = useState(false);
   const accountRef = useRef(null);
+  const { businessName } = useSettings();
   const { cart } = useCart();
   const [tableNo] = useTable();
   const cartCount = Object.values(cart).reduce((a, b) => a + b, 0);
@@ -78,7 +92,7 @@ export default function Header() {
       <div className="c-header-inner">
         <Link to="/" className="c-brand">
           <BrandMark />
-          <span>Corner Table</span>
+          <span>{businessName}</span>
         </Link>
 
         <nav className="c-nav" aria-label="Main">

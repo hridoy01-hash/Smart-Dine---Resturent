@@ -10,6 +10,7 @@ import Icon from "../components/Icon.jsx";
 import { MenuSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../api.js";
 import { useCart, useFavorites, useTable } from "../store.js";
+import { useSettings } from "../settings.js";
 
 // Card background colour, picked from the category name (no names are hardcoded),
 // so a category always gets the same colour, including ones the admin adds later.
@@ -52,6 +53,7 @@ export default function Menu() {
   const [tableNo, setTableNo] = useTable();
   const navigate = useNavigate();
   const location = useLocation();
+  const site = useSettings(); // hero heading, text and image from Admin › Content
 
   // Load the menu from the backend once
   useEffect(() => {
@@ -128,15 +130,17 @@ export default function Menu() {
       <main className="container">
         <section className="hero">
           <div className="hero-text">
-            <h1>What would you like to eat?</h1>
-            <p>Choose your dishes, pick your table, and we’ll start cooking.</p>
+            <h1>{site.heroTitle}</h1>
+            <p>{site.heroText}</p>
             <a className="btn hero-btn" href="#menu">Browse the menu</a>
           </div>
           <div className="hero-plate" aria-hidden="true">
             <div className="hero-circle">
-              {featured
-                ? <FoodPhoto image={featured.image} emoji={featured.emoji} name={featured.name} className="hero-food" />
-                : <span className="food-photo placeholder hero-food">🍛</span>}
+              {site.heroImage
+                ? <FoodPhoto image={site.heroImage} emoji={featured?.emoji} name="" className="hero-food" />
+                : featured
+                  ? <FoodPhoto image={featured.image} emoji={featured.emoji} name={featured.name} className="hero-food" />
+                  : <span className="food-photo placeholder hero-food">🍛</span>}
             </div>
           </div>
         </section>

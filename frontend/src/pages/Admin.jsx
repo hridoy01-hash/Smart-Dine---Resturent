@@ -1,5 +1,5 @@
 // Super admin dashboard: a left sidebar (like a professional admin panel) and the content on the right.
-// Sections: Orders, Analytics, Menu, Customers, Staff, Profile.
+// Sections: Orders, Analytics, Menu, Customers, Staff, Content, Profile.
 // The open section is kept in the address (?tab=menu) so a refresh stays on it.
 //
 // Desktop: the sidebar can be collapsed to icons only.
@@ -16,6 +16,8 @@ import ProfileSettings from "../components/ProfileSettings.jsx";
 import Avatar from "../components/Avatar.jsx";
 import Icon from "../components/Icon.jsx";
 import { BrandMark } from "../components/Header.jsx";
+import AdminContent from "../components/AdminContent.jsx";
+import { useSettings } from "../settings.js";
 import { useConfirm } from "../components/ConfirmDialog.jsx";
 import { logout, useUser } from "../auth.js";
 
@@ -25,6 +27,7 @@ const SECTIONS = [
   { key: "menu", label: "Menu", icon: "menu", group: "Manage", sub: "Add, edit and price your dishes" },
   { key: "customers", label: "Customers", icon: "users", group: "Manage", sub: "Who orders, how often and how much" },
   { key: "staff", label: "Staff", icon: "staff", group: "Manage", sub: "Kitchen and floor accounts" },
+  { key: "content", label: "Content", icon: "image", group: "Manage", sub: "Business name, logo, favicon and the home page banner" },
   { key: "profile", label: "Profile settings", icon: "settings", group: "Account", sub: "Your phone, password and photo" },
 ];
 const GROUPS = ["Operations", "Manage", "Account"];
@@ -41,6 +44,7 @@ export default function Admin() {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const user = useUser("admin");
+  const { businessName } = useSettings();
 
   function open(key) {
     setParams({ tab: key });
@@ -79,7 +83,7 @@ export default function Admin() {
         <div className="sb-top">
           <div className="sb-brand">
             <BrandMark light />
-            <div className="sb-brand-text"><strong>Corner Table</strong><small>Admin panel</small></div>
+            <div className="sb-brand-text"><strong>{businessName}</strong><small>Admin panel</small></div>
           </div>
           <button className="icon-btn dark sb-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><Icon name="close" size={20} /></button>
         </div>
@@ -144,6 +148,7 @@ export default function Admin() {
           {section.key === "menu" && <AdminMenu />}
           {section.key === "customers" && <AdminCustomers />}
           {section.key === "staff" && <AdminStaff />}
+          {section.key === "content" && <AdminContent />}
           {section.key === "profile" && <ProfileSettings area="admin" />}
         </main>
       </div>

@@ -8,7 +8,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
 const connectDB = require("./db");
-const { User, Menu, Category, Order, STATUSES, AVAILABILITY } = require("./models");
+const { User, Menu, Category, Settings, Order, STATUSES, AVAILABILITY } = require("./models");
 const { requireLogin, requireAdmin, requireStaff } = require("./middleware");
 
 const app = express();
@@ -163,6 +163,42 @@ app.put("/api/profile/password", requireProfileOwner, safe(async (req, res) => {
 
 app.get("/api/menu", safe(async (req, res) => {
   res.json(await Menu.find());
+}));
+
+// ------------------------- SITE CONTENT (everyone can read) -------------------------
+
+const SETTING_FIELDS = {
+  businessName: { max: 40 },
+  logo: { url: true },
+  favicon: { url: true },
+  heroTitle: { max: 80 },
+  heroText: { max: 220 },
+  heroImage: { url: true },
+};
+
+const publicSettings = (s) => {
+  const out = {};
+  for (const field of Object.keys(SETTING_FIELDS)) out[field] = (s && s[field]) || "";
+  out.updatedAt = s?.updatedAt || null;
+  return out;
+};
+
+app.get("/api/settings", safe(async (req, res) => {
+  res.json(publicSettings(await Settings.findOne({ key: "site" })));
+}));
+
+// Save website content (send only the fields you want to change; "" = back to default)
+app.put("/api/admin/settings", requireAdmin, safe(async (req, res) => {
+  const data = {};
+  for (const [field, rule] of Object.entries(SETTING_FIELDS)) {
+    if (req.body[field] === undefined) continue;
+    const value = String(req.body[field] ?? "").trim();
+    if (rule.max && value.length > rule.max) return res.status(400).json({ error: `Keep it under ${rule.max} characters (${field})` });
+    if (rule.url && value && !/^https?:\/\/\S+$/i.test(value)) return res.status(400).json({ error: "Image links must start with http:// or https://" });
+    data[field] = value;
+  }
+  const saved = await Settings.findOneAndUpdate({ key: "site" }, { $set: data }, { new: true, upsert: true, setDefaultsOnInsert: true });
+  res.json(publicSettings(saved));
 }));
 
 // Menu categories, in the order the admin created them

@@ -7,6 +7,7 @@ import { useConfirm } from "./ConfirmDialog.jsx";
 import Avatar from "./Avatar.jsx";
 import Icon from "./Icon.jsx";
 import { BrandMark } from "./Header.jsx";
+import { useSettings } from "../settings.js";
 
 function Clock() {
   const [now, setNow] = useState(new Date());
@@ -25,6 +26,7 @@ function Clock() {
 
 export default function StaffHeader() {
   const user = useUser("staff");
+  const { businessName } = useSettings();
   const navigate = useNavigate();
   const confirm = useConfirm();
 
@@ -48,7 +50,7 @@ export default function StaffHeader() {
         <div className="s-brand">
           <BrandMark light />
           <div>
-            <strong>Corner Table</strong>
+            <strong>{businessName}</strong>
             <span className="s-role">Kitchen</span>
           </div>
         </div>
