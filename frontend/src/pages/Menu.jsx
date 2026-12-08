@@ -231,7 +231,11 @@ export default function Menu() {
 
             <div className="pills">
               {categories.map((c) => (
-                <button key={c} className={c === category ? "pill active" : "pill"} onClick={() => setCategory(c)}>
+                <button key={c} className={c === category ? "pill active" : "pill"} onClick={(e) => {
+                  setCategory(c);
+                  // on phones the row scrolls sideways: bring the tapped pill fully into view
+                  e.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+                }}>
                   {c}
                 </button>
               ))}

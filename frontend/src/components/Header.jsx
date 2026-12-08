@@ -94,7 +94,7 @@ export default function Header() {
       <div className="c-header-inner">
         <Link to="/" className="c-brand">
           <BrandMark />
-          <span>{businessName}</span>
+          <span className="c-brand-name">{businessName}</span>
         </Link>
 
         <nav className="c-nav" aria-label="Main">

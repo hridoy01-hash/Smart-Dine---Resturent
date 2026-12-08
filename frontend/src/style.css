@@ -406,8 +406,8 @@ input:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 4px
 }
 .c-header.scrolled { border-color: var(--line); box-shadow: 0 6px 20px -12px rgba(16, 24, 40, .25); background: rgba(255, 255, 255, .9); }
 .c-header-inner { max-width: 1180px; margin: 0 auto; height: 68px; padding: 0 1.25rem; display: flex; align-items: center; gap: 1.5rem; }
-.c-brand { display: flex; align-items: center; gap: .65rem; text-decoration: none; }
-.c-brand span { font-family: "Fraunces", Georgia, serif; font-weight: 700; font-size: 1.35rem; letter-spacing: -.01em; color: var(--ink); }
+.c-brand { display: flex; align-items: center; gap: .65rem; text-decoration: none; flex: none; }
+.c-brand-name { font-family: "Fraunces", Georgia, serif; font-weight: 700; font-size: 1.35rem; letter-spacing: -.01em; color: var(--ink); }
 
 .c-nav { display: flex; gap: .25rem; padding: .3rem; background: #f0f2f5; border-radius: 14px; margin: 0 auto; }
 .c-link {
@@ -834,7 +834,62 @@ input:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 4px
   .hero h1 { font-size: 2.2rem; }
 }
 @media (max-width: 420px) {
-  .c-brand span { display: none; }
+  .c-brand-name { display: none; }
+}
+
+/* phones: categories sit in one row you can swipe sideways */
+@media (max-width: 720px) {
+  .pills {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; scrollbar-width: none;
+    /* run to the screen edges; the padding keeps the first and last pill off the edge */
+    margin: 0 -1.25rem 1rem; padding: .25rem 1.25rem .9rem; scroll-padding-inline: 1.25rem;
+  }
+  .pills::-webkit-scrollbar { display: none; }
+  .pill { flex: none; white-space: nowrap; scroll-snap-align: start; }
+}
+
+/* ---------- MENU LAYOUT: never wider than the screen ----------
+   A plain 1fr column grows to fit its widest child (the swipeable pill row),
+   which pushed the dish cards off-screen. minmax(0, 1fr) + min-width: 0 lets
+   the column shrink, so the pill row scrolls inside it instead. */
+.layout { grid-template-columns: minmax(0, 1fr) 340px; }
+.layout > * { min-width: 0; }
+.menu-grid { grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); }
+.dish-body h3, .dish-body p { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* phones: compact two-column cards */
+@media (max-width: 560px) {
+  .container { padding-left: 1rem; padding-right: 1rem; }
+  .pills { margin-left: -1rem; margin-right: -1rem; padding-left: 1rem; padding-right: 1rem; scroll-padding-inline: 1rem; }
+
+  .menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .dish { border-radius: 16px; }
+  .dish:hover { transform: none; }
+  .dish-img { height: 118px; }
+  .dish-img .food-photo.placeholder { font-size: 2.8rem; }
+  .heart-btn { top: .45rem; right: .45rem; width: 32px; height: 32px; }
+  .dish .tag { font-size: .68rem; padding: .2rem .5rem; }
+  .dish-body { padding: .75rem .8rem .8rem; gap: .25rem; }
+  .dish-body h3 { font-size: .98rem; line-height: 1.25; }
+  .dish-body p {
+    font-size: .8rem; line-height: 1.35;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  /* price on top, a full-width Add / stepper underneath: easy to tap, never overflows */
+  .dish-foot { flex-direction: column; align-items: stretch; gap: .55rem; margin-top: .6rem; }
+  .dish-foot .price { font-size: 1rem; font-weight: 700; }
+  .dish-foot .pill-btn { justify-content: center; width: 100%; padding: .55rem .5rem; font-size: .9rem; }
+  .dish-foot .stepper { justify-content: space-between; width: 100%; }
+}
+
+/* very narrow phones: one card per row */
+@media (max-width: 340px) {
+  .menu-grid { grid-template-columns: minmax(0, 1fr); }
+  .dish-img { height: 150px; }
 }
 
 /* ---------- ADMIN: CATEGORIES ---------- */
