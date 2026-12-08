@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { getUser } from "./auth.js";
+import { api } from "./api.js";
 
 const EVENT = "customer-store-updated";
 
@@ -115,6 +116,56 @@ const validSession = (s) => (s && s.token && s.expiresAt > Date.now() ? s : null
 export function useTableSession() {
   const [session, setSession] = useStored("tableSession", null);
   return [validSession(session), setSession];
+}
+
+// Why the last table session ended (shown on the menu), e.g. "Your visit at Table 5 has ended…"
+export function useTableNote() {
+  return useStored("tableNote", "");
+}
+
+// Server answers that mean "this table session is over: scan the table's QR code again"
+export const SESSION_ENDED = ["NO_TABLE", "TABLE_EXPIRED", "TABLE_INVALID", "TABLE_RELEASED"];
+
+// Keeps the table session in step with the server, on every customer page (used by the header):
+// checks every 10 seconds and when the customer comes back to the tab. When the admin completes
+// the order or releases the table, the session ends here and the customer must scan again.
+export function useTableSessionWatch() {
+  const [session, setSession] = useTableSession();
+  const [, setNote] = useTableNote();
+  const token = session?.token;
+
+  useEffect(() => {
+    if (!token) return;
+    let alive = true;
+    const same = (s) => s && s.token === token;
+
+    const check = () =>
+      api("/tables/current", "GET", undefined, { "X-Table-Session": token })
+        .then((res) => {
+          if (alive) setSession((s) => (same(s) ? { ...s, number: res.table.number, label: res.table.label, status: res.table.status } : s));
+        })
+        .catch((err) => {
+          if (!alive) return;
+          if (SESSION_ENDED.includes(err.code)) {
+            setSession((s) => (same(s) ? null : s));
+            setNote(err.message);
+          } else if (err.code === "TABLE_DISABLED") {
+            setSession((s) => (same(s) ? { ...s, status: "disabled" } : s));
+          }
+        });
+
+    check();
+    const timer = setInterval(check, 10000);
+    const onBack = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onBack);
+    window.addEventListener("focus", onBack);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onBack);
+      window.removeEventListener("focus", onBack);
+    };
+  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // Headers for calls that need the verified table (placing an order)

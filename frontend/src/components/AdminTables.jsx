@@ -101,8 +101,8 @@ export default function AdminTables() {
     const ok = await confirm({
       title: `Release Table ${t.number}?`,
       message: open
-        ? `${t.bookedBy?.name || "The customer"} still has ${open} open order${open === 1 ? "" : "s"} at this table. Releasing frees the table for other customers; the orders themselves are not changed.`
-        : "The table becomes available for the next customer.",
+        ? `${t.bookedBy?.name || "The customer"} still has ${open} open order${open === 1 ? "" : "s"} at this table. Releasing frees the table and takes the customer off it (they have to scan again to order); the orders themselves are not changed.`
+        : "The table becomes available for the next customer. The current customer is taken off this table and has to scan its QR code again to order.",
       confirmLabel: "Release table",
       cancelLabel: "Keep booked",
       tone: open ? "danger" : "neutral",

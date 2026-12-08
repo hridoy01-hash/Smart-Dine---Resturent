@@ -12,6 +12,8 @@
 //      browser) and books the table atomically, so two customers can never book the same table.
 //   4. The table is free again only when the admin completes the order(s) or releases the table.
 //   5. Regenerating a QR code bumps qrVersion: the old QR and every session made from it stop working.
+//   6. Releasing a table (admin release, or completing the last open order) bumps releaseCount:
+//      the sessions made before that end, so the customer has to scan again for a new visit.
 
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
@@ -83,7 +85,7 @@ const scanLimitByUser = rateLimit({ name: "table scan", windowMs: 10 * 60 * 1000
 
 function makeSession(userId, table) {
   return jwt.sign(
-    { typ: "table", uid: String(userId), tid: String(table._id), v: table.qrVersion },
+    { typ: "table", uid: String(userId), tid: String(table._id), v: table.qrVersion, r: table.releaseCount || 0 },
     sessionSecret(),
     { expiresIn: `${SESSION_HOURS}h` }
   );
@@ -112,6 +114,9 @@ async function tableFromSession(req) {
   if (!table || table.qrVersion !== p.v) {
     return { status: 403, code: "TABLE_INVALID", error: `This table's QR code has changed. ${SCAN_AGAIN}` };
   }
+  if ((table.releaseCount || 0) !== (p.r || 0)) {
+    return { status: 403, code: "TABLE_RELEASED", error: `Your visit at Table ${table.number} has ended. To order again, scan the QR code on your table.` };
+  }
   if (!table.active) {
     return { status: 403, code: "TABLE_DISABLED", error: "This table is not taking orders right now. Please ask a staff member." };
   }
@@ -129,7 +134,10 @@ const customerTable = (t, userId) => ({ number: t.number, label: t.label, status
 
 // ------------------------- booking -------------------------
 
-const releaseUpdate = { $set: { bookedBy: null }, $unset: { bookedAt: 1 } };
+// Freeing a table also ends the table sessions made before (releaseCount + 1)
+const releaseUpdate = { $set: { bookedBy: null }, $unset: { bookedAt: 1 }, $inc: { releaseCount: 1 } };
+// Undoing a booking made a moment ago (saving the order failed) must NOT end the customer's session
+const undoUpdate = { $set: { bookedBy: null }, $unset: { bookedAt: 1 } };
 
 // Book the table for this customer. Atomic: only ONE customer can win a free table.
 // The same customer can keep ordering at a table they already booked.
@@ -150,7 +158,7 @@ async function bookTable(table, userId) {
 
 // Undo a booking made a moment ago (when saving the order failed)
 function undoBooking(table, userId, bookedAt) {
-  return Table.updateOne({ _id: table._id, bookedBy: userId, bookedAt }, releaseUpdate);
+  return Table.updateOne({ _id: table._id, bookedBy: userId, bookedAt }, undoUpdate);
 }
 
 // Orders of the current booking that are not finished yet (not completed, not cancelled)

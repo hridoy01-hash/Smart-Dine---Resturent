@@ -9,7 +9,7 @@ import FoodPhoto from "../components/FoodPhoto.jsx";
 import Icon from "../components/Icon.jsx";
 import { MenuSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../api.js";
-import { tableHeaders, useAppliedCoupon, useCart, useFavorites, useTableSession } from "../store.js";
+import { SESSION_ENDED, tableHeaders, useAppliedCoupon, useCart, useFavorites, useTableNote, useTableSession } from "../store.js";
 import { couponDiscount, couponValue } from "../coupons.js";
 import { useSettings } from "../settings.js";
 
@@ -29,8 +29,6 @@ const TABLE_STATUS = {
   booked: { label: "Booked by someone else", tone: "bad" },
   disabled: { label: "Not taking orders", tone: "bad" },
 };
-// errors that mean "the table session is no longer valid: scan again"
-const SCAN_AGAIN = ["NO_TABLE", "TABLE_EXPIRED", "TABLE_INVALID"];
 const SORTS = {
   recommended: { label: "Recommended", fn: null },
   priceLow: { label: "Price: low to high", fn: (a, b) => a.price - b.price },
@@ -60,7 +58,7 @@ export default function Menu() {
   const { cart, setCart, changeQty, removeItem, clearCart } = useCart();
   const { favorites, isFavorite, toggleFavorite } = useFavorites();
   const [tableSession, setTableSession] = useTableSession(); // set only by scanning the table's QR code
-  const [tableNote, setTableNote] = useState("");             // why the table session was dropped
+  const [tableNote, setTableNote] = useTableNote();           // why the table session ended (kept by the header's check)
   const navigate = useNavigate();
   const location = useLocation();
   const [joined, setJoined] = useState(() => location.state?.joinedTable || null); // "You're at Table 5" toast
@@ -104,25 +102,6 @@ export default function Menu() {
       setApplying(false);
     }
   }
-
-  // Is the scanned table still valid and free? Checked now and every 20 seconds,
-  // so a table booked by someone else (or a regenerated QR) shows up without a refresh.
-  const sessionToken = tableSession?.token;
-  useEffect(() => {
-    if (!sessionToken) return;
-    let alive = true;
-    const check = () =>
-      api("/tables/current", "GET", undefined, { "X-Table-Session": sessionToken })
-        .then((res) => alive && setTableSession((s) => (s && s.token === sessionToken ? { ...s, number: res.table.number, label: res.table.label, status: res.table.status } : s)))
-        .catch((err) => {
-          if (!alive) return;
-          if (SCAN_AGAIN.includes(err.code)) { setTableSession(null); setTableNote(err.message); }
-          else if (err.code === "TABLE_DISABLED") setTableSession((s) => s && { ...s, status: "disabled" });
-        });
-    check();
-    const timer = setInterval(check, 20000);
-    return () => { alive = false; clearInterval(timer); };
-  }, [sessionToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // hide the "You're at Table N" message after a few seconds, and drop it from the history entry
   useEffect(() => {
@@ -193,7 +172,7 @@ export default function Menu() {
       setTableSession((s) => s && { ...s, status: "yours" });
       navigate("/orders", { state: { placed: true } }); // show the progress page
     } catch (err) {
-      if (SCAN_AGAIN.includes(err.code)) { setTableSession(null); setTableNote(err.message); }
+      if (SESSION_ENDED.includes(err.code)) { setTableSession(null); setTableNote(err.message); }
       else if (err.code === "TABLE_BOOKED") { setTableSession((s) => s && { ...s, status: "booked" }); setError(err.message); }
       else if (err.code === "TABLE_DISABLED") { setTableSession((s) => s && { ...s, status: "disabled" }); setError(err.message); }
       else setError(err.message);

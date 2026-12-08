@@ -6,7 +6,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { logout, useUser } from "../auth.js";
 import Avatar from "./Avatar.jsx";
 import Icon from "./Icon.jsx";
-import { useCart, useTableSession } from "../store.js";
+import { useCart, useTableSession, useTableSessionWatch } from "../store.js";
 import { useSettings } from "../settings.js";
 
 const LINKS = [
@@ -49,6 +49,7 @@ export default function Header() {
   const { businessName } = useSettings();
   const { cart } = useCart();
   const [tableSession] = useTableSession(); // from the table's QR code
+  useTableSessionWatch();                   // ends it here when the admin completes the order / releases the table
   const cartCount = Object.values(cart).reduce((a, b) => a + b, 0);
 
   // close menus when the page changes

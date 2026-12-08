@@ -161,7 +161,7 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
   async function completeOrder(order) {
     const ok = await confirm({
       title: `Complete Table ${order.table_no}'s order?`,
-      message: "Mark this order as completed (the customer has finished and paid). If it is the last open order at this table, the table becomes free for the next customer.",
+      message: "Mark this order as completed (the customer has finished and paid). If it is the last open order at this table, the table becomes free for the next customer and the customer is taken off it.",
       confirmLabel: "Complete order",
       cancelLabel: "Not yet",
       tone: "neutral",

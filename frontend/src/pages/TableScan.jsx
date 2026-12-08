@@ -9,12 +9,13 @@ import AuthLayout from "../components/AuthLayout.jsx";
 import Icon from "../components/Icon.jsx";
 import { api } from "../api.js";
 import { getUser } from "../auth.js";
-import { savePendingScan, takePendingScan, useTableSession } from "../store.js";
+import { savePendingScan, takePendingScan, useTableNote, useTableSession } from "../store.js";
 
 export default function TableScan() {
   const { number, token } = useParams();
   const navigate = useNavigate();
   const [, setSession] = useTableSession();
+  const [, setNote] = useTableNote();
   const [error, setError] = useState("");
   const started = useRef(false); // React may run the effect twice in development
 
@@ -37,6 +38,7 @@ export default function TableScan() {
     api("/tables/verify", "POST", { token, number: Number(number) })
       .then((res) => {
         takePendingScan();
+        setNote("");
         setSession({ token: res.session, number: res.table.number, label: res.table.label, status: res.table.status, expiresAt: res.expiresAt });
         // replace: the secret link leaves the browser history
         navigate("/", { replace: true, state: { joinedTable: res.table.number } });

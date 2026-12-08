@@ -86,6 +86,7 @@ const tableSchema = new mongoose.Schema(
     qrCreatedAt: Date,
     bookedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     bookedAt: Date,
+    releaseCount: { type: Number, default: 0 },          // +1 each time the table is freed: older sessions end
     scans: { type: Number, default: 0 },
     lastScanAt: Date,
     failedScans: { type: Number, default: 0 },           // wrong / old QR links that claimed this table
