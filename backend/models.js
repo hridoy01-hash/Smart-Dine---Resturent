@@ -91,6 +91,11 @@ const orderSchema = new mongoose.Schema(
     cancelledBy: { type: String, enum: ["customer", "admin"] },
     cancelledAt: Date,
 
+    // The admin approves a new order by giving it to ONE staff member.
+    // Only that staff member sees and manages it.
+    assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    assignedAt: Date,
+
     // customer rating (only after the order is served)
     rating: { type: Number, min: 1, max: 5 },
     feedback: String,

@@ -2,14 +2,16 @@
 // Each step has its own little animation, so waiting is not boring.
 
 const INFO = {
-  placed:    { icon: "🧾", title: "Order sent to the kitchen", text: "Waiting for the kitchen to accept it", dots: true },
+  placed:    { icon: "🧾", title: "Order received", text: "Waiting for the restaurant to confirm it", dots: true },
+  approved:  { icon: "✅", title: "Order confirmed", text: "The kitchen will start on it soon", dots: true },
   preparing: { icon: "🍳", title: "Your food is being cooked", text: "The chefs are working on it", steam: true },
   ready:     { icon: "🛎️", title: "Your order is ready!", text: "It is coming to your table" },
   served:    { icon: "😋", title: "Enjoy your meal!", text: "We hope you love it" },
 };
 
-export default function StatusBanner({ status }) {
-  const info = INFO[status];
+// approved = the admin has accepted the order and given it to a staff member
+export default function StatusBanner({ status, approved = false }) {
+  const info = INFO[status === "placed" && approved ? "approved" : status];
   if (!info) return null;
 
   return (

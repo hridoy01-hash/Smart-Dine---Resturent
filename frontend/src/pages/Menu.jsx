@@ -3,14 +3,14 @@
 // so they survive a page refresh and are still there days later.
 
 import { useState, useEffect, useMemo } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import Header from "../components/Header.jsx";
 import FoodPhoto from "../components/FoodPhoto.jsx";
 import Icon from "../components/Icon.jsx";
 import { MenuSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../api.js";
 import { useAppliedCoupon, useCart, useFavorites, useTable } from "../store.js";
-import { couponDiscount, couponTerms, couponValue } from "../coupons.js";
+import { couponDiscount, couponValue } from "../coupons.js";
 import { useSettings } from "../settings.js";
 
 // Card background colour, picked from the category name (no names are hardcoded),
@@ -56,7 +56,6 @@ export default function Menu() {
   const location = useLocation();
   const site = useSettings(); // hero heading, text and image from Admin › Content
   const [applied, setApplied] = useAppliedCoupon(); // coupon on the cart (saved per customer)
-  const [myCoupons, setMyCoupons] = useState(null);  // coupons this customer can use
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState("");
   const [applying, setApplying] = useState(false);
@@ -65,7 +64,6 @@ export default function Menu() {
   useEffect(() => {
     api("/menu").then(setMenu).catch((e) => setError(e.message));
     api("/categories").then((list) => setCategoryList(list.map((c) => c.name))).catch(() => setCategoryList(null));
-    api("/coupons/mine").then(setMyCoupons).catch(() => setMyCoupons([]));
 
     // a coupon saved on an earlier visit may have expired or been used up meanwhile
     if (applied) {
@@ -185,40 +183,6 @@ export default function Menu() {
             </div>
           </div>
         </section>
-
-        {/* coupons this customer can use (made by the admin) */}
-        {myCoupons && myCoupons.length > 0 && (
-          <section className="my-coupons" aria-label="Your coupons">
-            <div className="my-coupons-head">
-              <h2><Icon name="gift" size={22} /> Your coupons</h2>
-              <span className="muted">{myCoupons.length} available</span>
-            </div>
-            <div className="coupon-row">
-              {myCoupons.map((c) => {
-                const on = applied?.code === c.code;
-                return (
-                  <article key={c.code} className={on ? "coupon-card on" : "coupon-card"}>
-                    <div className="coupon-value">
-                      <strong>{c.type === "percent" ? `${c.value}%` : `৳ ${c.value}`}</strong>
-                      <small>OFF</small>
-                    </div>
-                    <div className="coupon-body">
-                      {c.personal && <span className="coupon-badge">Just for you</span>}
-                      <strong>{c.title || couponValue(c)}</strong>
-                      <small className="muted">{couponTerms(c)}</small>
-                      <div className="coupon-foot">
-                        <code>{c.code}</code>
-                        <button className={on ? "btn small pill-btn ghost" : "btn small pill-btn"} disabled={on || applying} onClick={() => applyCoupon(c.code)}>
-                          {on ? <><Icon name="check" size={15} strokeWidth={2.4} /> Applied</> : "Apply"}
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        )}
 
         <div className="layout">
           <section id="menu">
@@ -343,6 +307,7 @@ export default function Menu() {
                 </form>
               )}
               {couponError && <p className="error coupon-error" role="alert">{couponError}</p>}
+              {!applied && <Link to="/coupons" className="see-coupons"><Icon name="ticket" size={15} /> See my coupons</Link>}
             </div>
 
             <div className="cart-sub"><span>Subtotal</span><span>৳ {subtotal}</span></div>

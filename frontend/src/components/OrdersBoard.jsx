@@ -3,8 +3,11 @@
 //   admin = phone number, prices, total and ratings are included
 //   staff = they are NOT sent, so we simply don't show them
 //
-// canCancel and canInvoice are true only on the admin page (staff can never cancel or see prices).
+// canCancel, canInvoice and canAssign are true only on the admin page (staff can never cancel or see prices).
 // Even the admin can't cancel once the order is served.
+//
+// New orders wait for the admin: the admin approves an order by assigning it to ONE staff member.
+// A staff member only ever receives the orders assigned to them (the server filters them).
 //
 // Orders come one page at a time from the server (GET /manage/orders?page=&limit=&status=).
 
@@ -26,10 +29,69 @@ const NEXT = {
   ready: { status: "served", button: "Mark as served" },
 };
 
-// filter tabs: the 4 steps + cancelled
+// filter tabs: the 4 steps + cancelled (the admin also gets "Needs approval")
 const TABS = [{ key: "all", label: "All" }, ...STEPS, { key: "cancelled", label: "Cancelled" }];
+const ADMIN_TABS = [TABS[0], { key: "unassigned", label: "Needs approval" }, ...TABS.slice(1)];
 
-export default function OrdersBoard({ canCancel = false, canInvoice = false, storageKey = "orders", showTitle = true }) {
+const isActive = (o) => o.status !== "cancelled" && o.status !== "served";
+
+// Admin: approve a new order by choosing a staff member, or move it to someone else
+function AssignBox({ order, staff, onAssigned }) {
+  const current = order.assignedTo?._id || "";
+  const [open, setOpen] = useState(!current);
+  const [choice, setChoice] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => { setChoice(current); setOpen(!current); }, [current]);
+
+  async function save(e) {
+    e.preventDefault();
+    if (!choice) return setError("Choose a staff member");
+    setBusy(true);
+    setError("");
+    try {
+      onAssigned(await api(`/admin/orders/${order._id}/assign`, "PUT", { staffId: choice }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <div className="assigned-to">
+        <Icon name="user" size={16} />
+        <span>Assigned to <strong>{order.assignedTo?.name || "a removed staff member"}</strong></span>
+        {isActive(order) && <button className="link-btn" onClick={() => setOpen(true)}>Change</button>}
+      </div>
+    );
+  }
+
+  return (
+    <form className={current ? "assign-box" : "assign-box new"} onSubmit={save}>
+      {!current && <p className="assign-title"><Icon name="alert" size={16} /> New order · approve it and choose who handles it</p>}
+      {staff && staff.length === 0 ? (
+        <p className="muted small-note">Add a staff member first (Staff section), then assign this order.</p>
+      ) : (
+        <div className="assign-row">
+          <select value={choice} onChange={(e) => { setChoice(e.target.value); setError(""); }} aria-label="Staff member" disabled={!staff}>
+            <option value="">{staff ? "Choose staff…" : "Loading staff…"}</option>
+            {(staff || []).map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
+          </select>
+          <button className="btn small" disabled={busy || !choice || choice === current}>
+            {busy ? "Saving…" : current ? "Reassign" : "Approve & assign"}
+          </button>
+          {current && <button type="button" className="btn ghost small" onClick={() => { setOpen(false); setChoice(current); setError(""); }}>Cancel</button>}
+        </div>
+      )}
+      {error && <p className="error small-note" role="alert">{error}</p>}
+    </form>
+  );
+}
+
+export default function OrdersBoard({ canCancel = false, canInvoice = false, canAssign = false, storageKey = "orders", showTitle = true }) {
   const [data, setData] = useState(null); // null = loading
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
@@ -37,6 +99,7 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, sto
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [invoice, setInvoice] = useState(null); // order whose invoice is open
+  const [staff, setStaff] = useState(null);     // staff list (admin only), for assigning
   const confirm = useConfirm();
 
   const latest = useRef(0); // ignore answers to older requests (e.g. after switching page)
@@ -66,6 +129,10 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, sto
     const timer = setInterval(load, 5000); // new orders appear by themselves
     return () => clearInterval(timer);
   }, [load]);
+
+  useEffect(() => {
+    if (canAssign) api("/admin/staff").then(setStaff).catch(() => setStaff([]));
+  }, [canAssign]);
 
   // show the skeleton when the page, size or filter changes
   function go(fn) { setData(null); fn(); }
@@ -110,6 +177,7 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, sto
   }
 
   const counts = data?.counts || {};
+  const tabs = canAssign ? ADMIN_TABS : TABS;
   const orders = data?.items || [];
 
   return (
@@ -118,12 +186,12 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, sto
       {error && <p className="error">{error}</p>}
 
       <div className="tabs" role="tablist">
-        {TABS.map((s) => (
+        {tabs.map((s) => (
           <button
             key={s.key}
             role="tab"
             aria-selected={filter === s.key}
-            className={filter === s.key ? "tab active" : "tab"}
+            className={`tab${filter === s.key ? " active" : ""}${s.key === "unassigned" && counts.unassigned > 0 ? " attention" : ""}`}
             onClick={() => filter !== s.key && go(() => { setFilter(s.key); setPage(1); })}
           >
             {s.label} <span className="count">{counts[s.key] ?? "·"}</span>
@@ -133,16 +201,23 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, sto
 
       {data === null && <OrdersSkeleton count={Math.min(perPage, 6)} grid />}
 
-      {data && orders.length === 0 && <div className="empty-box"><p>No orders here right now.</p></div>}
+      {data && orders.length === 0 && (
+        <div className="empty-box">
+          <p>{canAssign
+            ? (filter === "unassigned" ? "No new orders waiting for approval." : "No orders here right now.")
+            : (filter === "all" ? "No orders assigned to you yet. New orders appear here when the admin assigns them to you." : "No orders here right now.")}</p>
+        </div>
+      )}
 
       {data && (
         <div className="orders-grid">
           {orders.map((order, index) => {
             const cancelled = order.status === "cancelled";
             const busy = busyId === order._id;
+            const waiting = !order.assignedTo && order.status === "placed"; // admin hasn't approved it yet
 
             return (
-              <article className={cancelled ? "order-card cancelled" : "order-card"} key={order._id} style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}>
+              <article className={`order-card${cancelled ? " cancelled" : ""}${waiting && canAssign ? " needs-approval" : ""}`} key={order._id} style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}>
                 <div className="order-top">
                   <div className="table-badge">
                     <small>Table</small>
@@ -183,6 +258,10 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, sto
                   </div>
                 )}
 
+                {canAssign && (isActive(order) || order.assignedTo) && (
+                  <AssignBox order={order} staff={staff} onAssigned={(u) => { replaceOrder(u); load(); }} />
+                )}
+
                 {canInvoice && !cancelled && (
                   <button className="btn ghost small invoice-btn" onClick={() => setInvoice(order)}>
                     <Icon name="receipt" size={16} /> Invoice{order.discount > 0 ? "" : " / discount"}
@@ -195,7 +274,9 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, sto
                   <>
                     <OrderTracker status={order.status} />
                     <div className="card-actions">
-                      {NEXT[order.status] ? (
+                      {waiting ? (
+                        <p className="waiting-note">Waiting for approval</p>
+                      ) : NEXT[order.status] ? (
                         <button className="btn block" disabled={busy} onClick={() => moveToNext(order)}>
                           {busy ? "Saving…" : NEXT[order.status].button}
                         </button>

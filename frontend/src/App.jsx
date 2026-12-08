@@ -1,6 +1,7 @@
 // All pages (routes) of the website.
 //   /              menu (customer)          /login         customer login
 //   /orders        my orders (customer)     /register      create account
+//   /coupons       my coupons (customer)
 //   /profile       profile settings (customer)
 //   /reset-password  forgot password (customer)
 //   /staff         staff dashboard          /staff/login   staff login
@@ -13,6 +14,7 @@ import Register from "./pages/Register.jsx";
 import ResetPassword from "./pages/ResetPassword.jsx";
 import Menu from "./pages/Menu.jsx";
 import MyOrders from "./pages/MyOrders.jsx";
+import Coupons from "./pages/Coupons.jsx";
 import Profile from "./pages/Profile.jsx";
 import Admin from "./pages/Admin.jsx";
 import Staff from "./pages/Staff.jsx";
@@ -38,6 +40,7 @@ export default function App() {
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/" element={<RequireUser><Menu /></RequireUser>} />
       <Route path="/orders" element={<RequireUser><MyOrders /></RequireUser>} />
+      <Route path="/coupons" element={<RequireUser><Coupons /></RequireUser>} />
       <Route path="/profile" element={<RequireUser><Profile /></RequireUser>} />
 
       <Route path="/staff/login" element={<Login area="staff" />} />

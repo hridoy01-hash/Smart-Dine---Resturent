@@ -145,7 +145,7 @@ export default function Admin() {
 
         <main className="admin-content" key={section.key}>
           <p className="section-sub muted">{section.sub}</p>
-          {section.key === "orders" && <OrdersBoard canCancel canInvoice storageKey="adminOrders" showTitle={false} />}
+          {section.key === "orders" && <OrdersBoard canCancel canInvoice canAssign storageKey="adminOrders" showTitle={false} />}
           {section.key === "analytics" && <AdminAnalytics />}
           {section.key === "menu" && <AdminMenu />}
           {section.key === "customers" && <AdminCustomers />}

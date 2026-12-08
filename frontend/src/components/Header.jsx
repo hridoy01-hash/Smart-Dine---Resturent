@@ -12,6 +12,7 @@ import { useSettings } from "../settings.js";
 const LINKS = [
   { to: "/", label: "Menu", icon: "menu", end: true },
   { to: "/orders", label: "My Orders", icon: "bag" },
+  { to: "/coupons", label: "Coupons", icon: "ticket" },
   { to: "/profile", label: "Profile", icon: "settings" },
 ];
 
@@ -96,7 +97,7 @@ export default function Header() {
         </Link>
 
         <nav className="c-nav" aria-label="Main">
-          {LINKS.slice(0, 2).map((l) => (
+          {LINKS.slice(0, 3).map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end} className="c-link">
               {l.label}
             </NavLink>
@@ -125,6 +126,7 @@ export default function Header() {
                 </div>
                 <Link to="/profile" className="dropdown-item" role="menuitem"><Icon name="settings" size={18} /> Profile settings</Link>
                 <Link to="/orders" className="dropdown-item" role="menuitem"><Icon name="bag" size={18} /> My orders</Link>
+                <Link to="/coupons" className="dropdown-item" role="menuitem"><Icon name="ticket" size={18} /> My coupons</Link>
                 <button className="dropdown-item danger" role="menuitem" onClick={handleLogout}><Icon name="logout" size={18} /> Log out</button>
               </div>
             )}

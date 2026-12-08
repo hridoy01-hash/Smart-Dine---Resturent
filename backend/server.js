@@ -10,6 +10,7 @@ const jwt = require("jsonwebtoken");
 const connectDB = require("./db");
 const { User, Menu, Category, Settings, Coupon, Order, STATUSES, AVAILABILITY } = require("./models");
 const { requireLogin, requireAdmin, requireStaff } = require("./middleware");
+const mongoose = require("mongoose");
 
 const app = express();
 app.use(cors());
@@ -325,8 +326,9 @@ app.post("/api/orders", requireLogin, safe(async (req, res) => {
 app.get("/api/orders/mine", requireLogin, safe(async (req, res) => {
   const filter = { user: req.user.id };
   const pg = readPage(req.query);
-  if (!pg) return res.json(await Order.find(filter).sort({ createdAt: -1 }));
-  res.json(await paged(Order, filter, pg, (q) => q.sort({ createdAt: -1 })));
+  const build = (q) => q.select("-assignedTo").sort({ createdAt: -1 }); // customers don't need the staff member
+  if (!pg) return res.json(await build(Order.find(filter)));
+  res.json(await paged(Order, filter, pg, build));
 }));
 
 // The customer cancels their OWN order, but only while it is still "placed".
@@ -379,24 +381,60 @@ function viewFor(role) {
   return { userFields: "name", hide: "-total -subtotal -discount -discountType -couponCode -discountBy -items.price -rating -feedback -ratedAt" };
 }
 
+// Orders this person may see: the admin sees all, a staff member only the orders assigned to them.
+function ordersScope(user) {
+  return user.role === "admin" ? {} : { assignedTo: new mongoose.Types.ObjectId(user.id) };
+}
+
+// A new order the admin hasn't approved (assigned) yet
+const NEEDS_APPROVAL = { status: "placed", assignedTo: null };
+
+// Fill in who ordered and (for the admin) which staff member has it
+function withPeople(q, role) {
+  const view = viewFor(role);
+  q = q.select(view.hide).populate("user", view.userFields);
+  return role === "admin" ? q.populate("assignedTo", "name phone") : q;
+}
+
 // With ?page=&limit=&status= it returns one page plus the count of every status (for the tabs).
+// status=unassigned (admin) = new orders waiting for approval.
 app.get("/api/manage/orders", requireStaff, safe(async (req, res) => {
-  const view = viewFor(req.user.role);
-  const build = (q) => q.select(view.hide).populate("user", view.userFields).sort({ createdAt: -1 });
+  const scope = ordersScope(req.user);
+  const build = (q) => withPeople(q, req.user.role).sort({ createdAt: -1 });
 
   const pg = readPage(req.query);
-  if (!pg) return res.json(await build(Order.find()));
+  if (!pg) return res.json(await build(Order.find(scope)));
 
   const status = String(req.query.status || "all");
-  const filter = status === "all" ? {} : { status };
+  const filter = status === "all" ? scope
+    : status === "unassigned" ? { ...scope, ...NEEDS_APPROVAL }
+    : { ...scope, status };
 
   const counts = { all: 0, placed: 0, preparing: 0, ready: 0, served: 0, cancelled: 0 };
-  for (const row of await Order.aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }])) {
+  for (const row of await Order.aggregate([{ $match: scope }, { $group: { _id: "$status", n: { $sum: 1 } } }])) {
     counts[row._id] = row.n;
     counts.all += row.n;
   }
+  if (req.user.role === "admin") counts.unassigned = await Order.countDocuments(NEEDS_APPROVAL);
 
   res.json({ ...(await paged(Order, filter, pg, build)), counts });
+}));
+
+// Admin: approve a new order by giving it to a staff member, or move it to another one.
+// Possible until the order is served or cancelled.
+app.put("/api/admin/orders/:id/assign", requireAdmin, safe(async (req, res) => {
+  const staffId = String(req.body.staffId || "");
+  if (!mongoose.isValidObjectId(staffId)) return res.status(400).json({ error: "Choose a staff member" });
+  const staff = await User.findOne({ _id: staffId, role: "staff" }).select("name");
+  if (!staff) return res.status(404).json({ error: "That staff member no longer exists" });
+
+  const order = await withPeople(Order.findOneAndUpdate(
+    { _id: req.params.id, status: { $nin: ["served", "cancelled"] } },
+    { assignedTo: staff._id, assignedAt: new Date() },
+    { new: true }
+  ), "admin");
+  if (!order) return res.status(400).json({ error: "This order can't be assigned (not found, served or cancelled)" });
+  res.json(order);
 }));
 
 // Move an order ONE step forward: placed -> preparing -> ready -> served
@@ -406,16 +444,16 @@ app.put("/api/manage/orders/:id/status", requireStaff, safe(async (req, res) => 
   const index = STATUSES.indexOf(req.body.status);
   if (index < 1) return res.status(400).json({ error: "Unknown status" });
 
-  const view = viewFor(req.user.role);
-  const order = await Order.findOneAndUpdate(
-    { _id: req.params.id, status: STATUSES[index - 1] },
-    { status: req.body.status },
-    { new: true }
-  )
-    .select(view.hide)
-    .populate("user", view.userFields);
+  // staff: only their own orders. Everyone: the admin must approve (assign) the order first.
+  const filter = { _id: req.params.id, status: STATUSES[index - 1], ...ordersScope(req.user) };
+  if (!filter.assignedTo) filter.assignedTo = { $ne: null };
+
+  const order = await withPeople(Order.findOneAndUpdate(filter, { status: req.body.status }, { new: true }), req.user.role);
 
   if (!order) {
+    const existing = await Order.findOne({ _id: req.params.id, ...ordersScope(req.user) }).select("assignedTo");
+    if (!existing) return res.status(404).json({ error: "This order is no longer assigned to you" });
+    if (!existing.assignedTo) return res.status(400).json({ error: "Assign this order to a staff member first" });
     return res.status(400).json({ error: "This order can't move to that step. It may have been cancelled or already updated." });
   }
   res.json(order);
@@ -429,7 +467,7 @@ app.put("/api/admin/orders/:id/cancel", requireAdmin, safe(async (req, res) => {
     { _id: req.params.id, status: { $nin: ["cancelled", "served"] } },
     { status: "cancelled", cancelledBy: "admin", cancelledAt: new Date() },
     { new: true }
-  ).populate("user", "name phone");
+  ).populate("user", "name phone").populate("assignedTo", "name phone");
 
   if (!order) return res.status(404).json({ error: "This order can't be cancelled (not found, already cancelled, or already served)" });
   res.json(order);
@@ -474,7 +512,7 @@ app.put("/api/admin/orders/:id/discount", requireAdmin, safe(async (req, res) =>
 
   order.total = money(subtotal - order.discount);
   await order.save();
-  res.json(await order.populate("user", "name phone"));
+  res.json(await order.populate([{ path: "user", select: "name phone" }, { path: "assignedTo", select: "name phone" }]));
 }));
 
 // ------------------------- ADMIN: COUPONS -------------------------
@@ -910,6 +948,11 @@ app.put("/api/admin/staff/:id", requireAdmin, safe(async (req, res) => {
 app.delete("/api/admin/staff/:id", requireAdmin, safe(async (req, res) => {
   const staff = await User.findOneAndDelete({ _id: req.params.id, role: "staff" });
   if (!staff) return res.status(404).json({ error: "Staff not found" });
+  // their unfinished orders go back to "needs approval", so the admin can give them to someone else
+  await Order.updateMany(
+    { assignedTo: staff._id, status: { $nin: ["served", "cancelled"] } },
+    { $unset: { assignedTo: 1, assignedAt: 1 } }
+  );
   res.json({ message: "Staff removed" });
 }));
 

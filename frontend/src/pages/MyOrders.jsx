@@ -131,7 +131,7 @@ export default function MyOrders() {
                 </p>
               ) : (
                 <>
-                  <StatusBanner key={order.status} status={order.status} />
+                  <StatusBanner key={order.status + Boolean(order.assignedAt)} status={order.status} approved={Boolean(order.assignedAt)} />
                   <OrderTracker status={order.status} />
                 </>
               )}
