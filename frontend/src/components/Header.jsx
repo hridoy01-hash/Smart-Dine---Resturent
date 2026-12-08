@@ -6,10 +6,11 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { logout, useUser } from "../auth.js";
 import Avatar from "./Avatar.jsx";
 import Icon from "./Icon.jsx";
+import { useCart, useTable } from "../store.js";
 
 const LINKS = [
   { to: "/", label: "Menu", icon: "menu", end: true },
-  { to: "/orders", label: "My orders", icon: "bag" },
+  { to: "/orders", label: "My Orders", icon: "bag" },
   { to: "/profile", label: "Profile", icon: "settings" },
 ];
 
@@ -31,6 +32,9 @@ export default function Header() {
   const [accountOpen, setAccountOpen] = useState(false); // desktop dropdown
   const [scrolled, setScrolled] = useState(false);
   const accountRef = useRef(null);
+  const { cart } = useCart();
+  const [tableNo] = useTable();
+  const cartCount = Object.values(cart).reduce((a, b) => a + b, 0);
 
   // close menus when the page changes
   useEffect(() => { setMenuOpen(false); setAccountOpen(false); }, [location.pathname]);
@@ -58,7 +62,16 @@ export default function Header() {
     navigate("/login");
   }
 
-  const firstName = user?.name?.split(" ")[0] || "Guest";
+  const displayName = user?.name || "Guest";
+
+  // cart / table buttons jump to the order panel on the menu page
+  function goToCart() {
+    if (location.pathname === "/") {
+      document.getElementById("cart")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      navigate("/#cart");
+    }
+  }
 
   return (
     <header className={`c-header ${scrolled ? "scrolled" : ""} ${menuOpen ? "open" : ""}`}>
@@ -71,16 +84,23 @@ export default function Header() {
         <nav className="c-nav" aria-label="Main">
           {LINKS.slice(0, 2).map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end} className="c-link">
-              <Icon name={l.icon} size={18} /> {l.label}
+              {l.label}
             </NavLink>
           ))}
         </nav>
 
         <div className="c-right">
+          <button className="c-table" onClick={goToCart} title="Change your table">
+            <Icon name="table" size={17} /> Table {tableNo}
+          </button>
+          <button className="icon-btn c-cart" onClick={goToCart} aria-label={`Your order, ${cartCount} item${cartCount === 1 ? "" : "s"}`}>
+            <Icon name="cart" size={21} />
+            {cartCount > 0 && <span className="c-cart-badge" key={cartCount}>{cartCount > 99 ? "99+" : cartCount}</span>}
+          </button>
           <div className="c-account" ref={accountRef}>
             <button className="c-account-btn" onClick={() => setAccountOpen((o) => !o)} aria-expanded={accountOpen} aria-haspopup="menu">
               <Avatar user={user} size={34} />
-              <span className="c-account-name">{firstName}</span>
+              <span className="c-account-name">{displayName}</span>
               <Icon name="chevronDown" size={16} className={accountOpen ? "rot" : ""} />
             </button>
             {accountOpen && (

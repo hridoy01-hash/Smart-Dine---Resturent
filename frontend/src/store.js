@@ -1,0 +1,106 @@
+// Saves the customer's cart, favourite dishes and chosen table in localStorage.
+//
+// Every customer gets their OWN keys (ct_cart_<userId>, ct_fav_<userId> ...),
+// so two people sharing one browser never see each other's cart or favourites.
+// Because it is localStorage, nothing is lost on a page refresh or when the
+// customer comes back days later (on the same browser).
+
+import { useCallback, useEffect, useState } from "react";
+import { getUser } from "./auth.js";
+
+const EVENT = "customer-store-updated";
+
+function keyFor(name) {
+  const user = getUser("customer");
+  return user ? `ct_${name}_${user.id || user.phone}` : null;
+}
+
+function read(name, fallback) {
+  const key = keyFor(name);
+  if (!key) return fallback;
+  try {
+    const saved = localStorage.getItem(key);
+    return saved === null ? fallback : JSON.parse(saved);
+  } catch {
+    return fallback;
+  }
+}
+
+function write(name, value) {
+  const key = keyFor(name);
+  if (!key) return;
+  localStorage.setItem(key, JSON.stringify(value));
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: name })); // other components re-read
+}
+
+// A piece of state that lives in localStorage and stays in sync across
+// components (and other open tabs).
+function useStored(name, fallback) {
+  const [value, setValue] = useState(() => read(name, fallback));
+
+  useEffect(() => {
+    const refresh = () => setValue(read(name, fallback));
+    const onLocal = (e) => e.detail === name && refresh();
+    window.addEventListener(EVENT, onLocal);
+    window.addEventListener("storage", refresh);       // another tab changed it
+    window.addEventListener("user-updated", refresh);  // someone else logged in
+    return () => {
+      window.removeEventListener(EVENT, onLocal);
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("user-updated", refresh);
+    };
+    // fallback is a constant per call site
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name]);
+
+  const save = useCallback((next) => {
+    const v = typeof next === "function" ? next(read(name, fallback)) : next;
+    write(name, v);
+    setValue(v);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name]);
+
+  return [value, save];
+}
+
+const EMPTY_CART = {};
+const EMPTY_FAVS = [];
+
+// Cart: { menuId: qty }
+export function useCart() {
+  const [cart, setCart] = useStored("cart", EMPTY_CART);
+
+  const changeQty = useCallback((id, change) => {
+    setCart((old) => {
+      const next = { ...old };
+      const qty = (next[id] || 0) + change;
+      if (qty <= 0) delete next[id];
+      else next[id] = qty;
+      return next;
+    });
+  }, [setCart]);
+
+  const removeItem = useCallback((id) => {
+    setCart((old) => { const next = { ...old }; delete next[id]; return next; });
+  }, [setCart]);
+
+  const clearCart = useCallback(() => setCart({}), [setCart]);
+
+  return { cart, setCart, changeQty, removeItem, clearCart };
+}
+
+// Favourites: [menuId, ...]
+export function useFavorites() {
+  const [favorites, setFavorites] = useStored("fav", EMPTY_FAVS);
+
+  const toggleFavorite = useCallback((id) => {
+    setFavorites((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]));
+  }, [setFavorites]);
+
+  return { favorites, isFavorite: (id) => favorites.includes(id), toggleFavorite };
+}
+
+// The table the customer is sitting at
+export function useTable() {
+  return useStored("table", 1);
+}
