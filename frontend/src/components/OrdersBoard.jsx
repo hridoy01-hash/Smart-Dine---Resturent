@@ -3,7 +3,7 @@
 //   admin = phone number, prices, total and ratings are included
 //   staff = they are NOT sent, so we simply don't show them
 //
-// canCancel is true only on the admin page (staff can never cancel).
+// canCancel and canInvoice are true only on the admin page (staff can never cancel or see prices).
 // Even the admin can't cancel once the order is served.
 //
 // Orders come one page at a time from the server (GET /manage/orders?page=&limit=&status=).
@@ -16,6 +16,8 @@ import Pagination, { usePerPage, toPage } from "./Pagination.jsx";
 import { OrdersSkeleton } from "./Skeleton.jsx";
 import { useConfirm } from "./ConfirmDialog.jsx";
 import { api } from "../api.js";
+import Icon from "./Icon.jsx";
+import InvoiceModal from "./InvoiceModal.jsx";
 
 // what the button says, and which step comes next
 const NEXT = {
@@ -27,13 +29,14 @@ const NEXT = {
 // filter tabs: the 4 steps + cancelled
 const TABS = [{ key: "all", label: "All" }, ...STEPS, { key: "cancelled", label: "Cancelled" }];
 
-export default function OrdersBoard({ canCancel = false, storageKey = "orders", showTitle = true }) {
+export default function OrdersBoard({ canCancel = false, canInvoice = false, storageKey = "orders", showTitle = true }) {
   const [data, setData] = useState(null); // null = loading
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePerPage(storageKey, 10);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
+  const [invoice, setInvoice] = useState(null); // order whose invoice is open
   const confirm = useConfirm();
 
   const latest = useRef(0); // ignore answers to older requests (e.g. after switching page)
@@ -164,6 +167,12 @@ export default function OrdersBoard({ canCancel = false, storageKey = "orders", 
                       {it.price !== undefined && <span>৳ {it.price * it.qty}</span>}
                     </li>
                   ))}
+                  {order.discount > 0 && (
+                    <li className="discount-line">
+                      <span><Icon name="ticket" size={15} /> {order.discountType === "coupon" ? `Coupon ${order.couponCode}` : "Discount"}</span>
+                      <span>− ৳ {order.discount}</span>
+                    </li>
+                  )}
                 </ul>
 
                 {/* the customer's rating (admin only, the server does not send it to staff) */}
@@ -172,6 +181,12 @@ export default function OrdersBoard({ canCancel = false, storageKey = "orders", 
                     <Stars value={order.rating} />
                     {order.feedback && <span>“{order.feedback}”</span>}
                   </div>
+                )}
+
+                {canInvoice && !cancelled && (
+                  <button className="btn ghost small invoice-btn" onClick={() => setInvoice(order)}>
+                    <Icon name="receipt" size={16} /> Invoice{order.discount > 0 ? "" : " / discount"}
+                  </button>
                 )}
 
                 {cancelled ? (
@@ -197,6 +212,14 @@ export default function OrdersBoard({ canCancel = false, storageKey = "orders", 
             );
           })}
         </div>
+      )}
+
+      {invoice && (
+        <InvoiceModal
+          order={invoice}
+          onClose={() => setInvoice(null)}
+          onUpdated={(updated) => { setInvoice(updated); replaceOrder(updated); }}
+        />
       )}
 
       {data && (

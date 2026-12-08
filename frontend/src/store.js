@@ -100,6 +100,11 @@ export function useFavorites() {
   return { favorites, isFavorite: (id) => favorites.includes(id), toggleFavorite };
 }
 
+// The coupon applied to the cart: { code, title, type, value, minOrder, maxDiscount, expiresAt } or null
+export function useAppliedCoupon() {
+  return useStored("coupon", null);
+}
+
 // The table the customer is sitting at
 export function useTable() {
   return useStored("table", 1);

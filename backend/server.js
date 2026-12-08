@@ -8,7 +8,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
 const connectDB = require("./db");
-const { User, Menu, Category, Settings, Order, STATUSES, AVAILABILITY } = require("./models");
+const { User, Menu, Category, Settings, Coupon, Order, STATUSES, AVAILABILITY } = require("./models");
 const { requireLogin, requireAdmin, requireStaff } = require("./middleware");
 
 const app = express();
@@ -206,6 +206,82 @@ app.get("/api/categories", safe(async (req, res) => {
   res.json(await Category.find().sort({ order: 1, createdAt: 1 }));
 }));
 
+// ------------------------- COUPONS (shared rules) -------------------------
+
+const money = (n) => Math.round(Number(n) * 100) / 100;
+const orderSubtotal = (o) => (o.subtotal !== undefined && o.subtotal !== null ? o.subtotal : o.items.reduce((s, i) => s + i.price * i.qty, 0));
+
+// How much a coupon takes off this subtotal (never more than the subtotal)
+function couponDiscount(coupon, subtotal) {
+  let d = coupon.type === "percent" ? Math.round((subtotal * coupon.value) / 100) : coupon.value;
+  if (coupon.type === "percent" && coupon.maxDiscount > 0) d = Math.min(d, coupon.maxDiscount);
+  return money(Math.max(0, Math.min(d, subtotal)));
+}
+
+// What the customer may see about a coupon
+const publicCoupon = (c) => ({
+  code: c.code, title: c.title, type: c.type, value: c.value,
+  minOrder: c.minOrder, maxDiscount: c.maxDiscount, expiresAt: c.expiresAt,
+});
+
+// Times a coupon was used (cancelled orders don't count). excludeOrderId = ignore that order.
+function usedCount(code, extra = {}, excludeOrderId) {
+  const filter = { couponCode: code, discountType: "coupon", status: { $ne: "cancelled" }, ...extra };
+  if (excludeOrderId) filter._id = { $ne: excludeOrderId };
+  return Order.countDocuments(filter);
+}
+
+// Can this customer use this coupon on this subtotal?
+// Returns { coupon, discount } or { error }.
+async function checkCoupon(rawCode, userId, subtotal, excludeOrderId) {
+  const code = String(rawCode || "").trim().toUpperCase();
+  if (!code) return { error: "Enter a coupon code" };
+
+  const coupon = await Coupon.findOne({ code });
+  if (!coupon || !coupon.active) return { error: `“${code}” is not a valid coupon` };
+  if (coupon.expiresAt && coupon.expiresAt < new Date()) return { error: `“${code}” has expired` };
+  if (coupon.audience === "selected" && !coupon.customers.some((id) => String(id) === String(userId))) {
+    return { error: `“${code}” is not available for this account` };
+  }
+  if (subtotal < coupon.minOrder) return { error: `“${code}” needs an order of at least ৳ ${coupon.minOrder}` };
+  if (coupon.usageLimit > 0 && (await usedCount(code, {}, excludeOrderId)) >= coupon.usageLimit) {
+    return { error: `“${code}” has been fully used` };
+  }
+  if (coupon.perCustomer > 0 && (await usedCount(code, { user: userId }, excludeOrderId)) >= coupon.perCustomer) {
+    return { error: `This account has already used “${code}”` };
+  }
+  return { coupon, discount: couponDiscount(coupon, subtotal) };
+}
+
+// The logged-in customer's coupons that they can still use (shown on the home page)
+app.get("/api/coupons/mine", requireLogin, safe(async (req, res) => {
+  const now = new Date();
+  const coupons = await Coupon.find({
+    active: true,
+    $and: [
+      { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] },
+      { $or: [{ audience: "all" }, { customers: req.user.id }] },
+    ],
+  }).sort({ createdAt: -1 });
+
+  const usable = [];
+  for (const c of coupons) {
+    if (c.usageLimit > 0 && (await usedCount(c.code)) >= c.usageLimit) continue;
+    const mine = c.perCustomer > 0 ? await usedCount(c.code, { user: req.user.id }) : 0;
+    if (c.perCustomer > 0 && mine >= c.perCustomer) continue;
+    usable.push({ ...publicCoupon(c), personal: c.audience === "selected", usesLeft: c.perCustomer > 0 ? c.perCustomer - mine : null });
+  }
+  res.json(usable);
+}));
+
+// Check a code before placing the order (the order route checks it again)
+app.post("/api/coupons/check", requireLogin, safe(async (req, res) => {
+  const subtotal = Math.max(0, Number(req.body.subtotal) || 0);
+  const result = await checkCoupon(req.body.code, req.user.id, subtotal);
+  if (result.error) return res.status(400).json({ error: result.error });
+  res.json({ coupon: publicCoupon(result.coupon), discount: result.discount });
+}));
+
 // ------------------------- CUSTOMER ORDERS -------------------------
 
 // Place an order. We read the prices from the database (never trust prices sent by the browser).
@@ -227,8 +303,20 @@ app.post("/api/orders", requireLogin, safe(async (req, res) => {
   }
   if (orderItems.length === 0) return res.status(400).json({ error: "Those items are not on the menu" });
 
-  const total = orderItems.reduce((sum, i) => sum + i.price * i.qty, 0);
-  const order = await Order.create({ user: req.user.id, table_no: Number(table_no), items: orderItems, total });
+  const subtotal = orderItems.reduce((sum, i) => sum + i.price * i.qty, 0);
+  const data = { user: req.user.id, table_no: Number(table_no), items: orderItems, subtotal, discount: 0, total: subtotal };
+
+  // optional coupon (checked here again: never trust the browser)
+  if (req.body.coupon_code) {
+    const result = await checkCoupon(req.body.coupon_code, req.user.id, subtotal);
+    if (result.error) return res.status(400).json({ error: result.error });
+    Object.assign(data, {
+      discount: result.discount, discountType: "coupon", couponCode: result.coupon.code,
+      discountBy: "customer", total: money(subtotal - result.discount),
+    });
+  }
+
+  const order = await Order.create(data);
   res.status(201).json(order);
 }));
 
@@ -288,7 +376,7 @@ app.put("/api/orders/:id/rating", requireLogin, safe(async (req, res) => {
 //           (no phone, no prices, no total, no ratings)
 function viewFor(role) {
   if (role === "admin") return { userFields: "name phone", hide: "" };
-  return { userFields: "name", hide: "-total -items.price -rating -feedback -ratedAt" };
+  return { userFields: "name", hide: "-total -subtotal -discount -discountType -couponCode -discountBy -items.price -rating -feedback -ratedAt" };
 }
 
 // With ?page=&limit=&status= it returns one page plus the count of every status (for the tabs).
@@ -345,6 +433,157 @@ app.put("/api/admin/orders/:id/cancel", requireAdmin, safe(async (req, res) => {
 
   if (!order) return res.status(404).json({ error: "This order can't be cancelled (not found, already cancelled, or already served)" });
   res.json(order);
+}));
+
+// ------------------------- ADMIN: DISCOUNT ON ONE ORDER (invoice) -------------------------
+
+// body: { mode: "manual", amount } | { mode: "coupon", code } | { mode: "none" }
+app.put("/api/admin/orders/:id/discount", requireAdmin, safe(async (req, res) => {
+  const order = await Order.findById(req.params.id);
+  if (!order) return res.status(404).json({ error: "Order not found" });
+  if (order.status === "cancelled") return res.status(400).json({ error: "This order is cancelled" });
+
+  const subtotal = orderSubtotal(order);
+  const mode = req.body.mode;
+  order.subtotal = subtotal;
+
+  if (mode === "none") {
+    order.discount = 0;
+    order.discountType = undefined;
+    order.couponCode = undefined;
+    order.discountBy = undefined;
+  } else if (mode === "manual") {
+    const amount = money(req.body.amount);
+    if (!(amount > 0)) return res.status(400).json({ error: "Enter a discount greater than 0" });
+    if (amount > subtotal) return res.status(400).json({ error: `The discount can't be more than the order (৳ ${subtotal})` });
+    order.discount = amount;
+    order.discountType = "manual";
+    order.couponCode = undefined;
+    order.discountBy = "admin";
+  } else if (mode === "coupon") {
+    // the same rules as for the customer, for the customer who placed this order
+    const result = await checkCoupon(req.body.code, order.user, subtotal, order._id);
+    if (result.error) return res.status(400).json({ error: result.error });
+    order.discount = result.discount;
+    order.discountType = "coupon";
+    order.couponCode = result.coupon.code;
+    order.discountBy = "admin";
+  } else {
+    return res.status(400).json({ error: "Unknown discount type" });
+  }
+
+  order.total = money(subtotal - order.discount);
+  await order.save();
+  res.json(await order.populate("user", "name phone"));
+}));
+
+// ------------------------- ADMIN: COUPONS -------------------------
+
+// Check and clean the coupon form. Returns { data } or { error }.
+async function couponData(body, existingId) {
+  const data = {};
+  const code = String(body.code || "").trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,20}$/.test(code)) return { error: "Code: 3 to 20 letters, numbers, - or _ (no spaces)" };
+  if (await Coupon.exists({ code, ...(existingId ? { _id: { $ne: existingId } } : {}) })) return { error: `“${code}” already exists` };
+  data.code = code;
+
+  data.title = String(body.title || "").trim().slice(0, 60);
+  data.type = body.type === "fixed" ? "fixed" : "percent";
+  data.value = money(body.value);
+  if (!(data.value > 0)) return { error: "Enter a discount greater than 0" };
+  if (data.type === "percent" && data.value > 100) return { error: "A percent discount can't be more than 100%" };
+
+  data.minOrder = Math.max(0, money(body.minOrder) || 0);
+  data.maxDiscount = data.type === "percent" ? Math.max(0, money(body.maxDiscount) || 0) : 0;
+  data.usageLimit = Math.max(0, parseInt(body.usageLimit, 10) || 0);
+  data.perCustomer = Math.max(0, parseInt(body.perCustomer, 10) || 0);
+  data.active = body.active !== false;
+
+  if (body.expiresAt) {
+    const d = new Date(body.expiresAt);
+    if (isNaN(d)) return { error: "Choose a valid expiry date" };
+    data.expiresAt = d;
+  } else {
+    data.expiresAt = null;
+  }
+
+  data.audience = body.audience === "selected" ? "selected" : "all";
+  if (data.audience === "selected") {
+    const ids = [...new Set((Array.isArray(body.customers) ? body.customers : []).map(String))];
+    const found = await User.find({ _id: { $in: ids.filter((id) => /^[a-f0-9]{24}$/i.test(id)) }, role: "customer" }).select("_id");
+    if (found.length === 0) return { error: "Choose at least one customer" };
+    data.customers = found.map((u) => u._id);
+  } else {
+    data.customers = [];
+  }
+  return { data };
+}
+
+// All coupons (with how often they were used) + discount totals + recent discounted orders
+app.get("/api/admin/coupons", requireAdmin, safe(async (req, res) => {
+  const coupons = await Coupon.find().populate("customers", "name phone").sort({ createdAt: -1 }).lean();
+
+  const usage = {};
+  for (const row of await Order.aggregate([
+    { $match: { discountType: "coupon", status: { $ne: "cancelled" } } },
+    { $group: { _id: "$couponCode", n: { $sum: 1 }, amount: { $sum: "$discount" } } },
+  ])) usage[row._id] = row;
+
+  const stats = { totalDiscount: 0, discountedOrders: 0, couponDiscount: 0, manualDiscount: 0 };
+  for (const row of await Order.aggregate([
+    { $match: { discount: { $gt: 0 }, status: { $ne: "cancelled" } } },
+    { $group: { _id: "$discountType", n: { $sum: 1 }, amount: { $sum: "$discount" } } },
+  ])) {
+    stats.totalDiscount += row.amount;
+    stats.discountedOrders += row.n;
+    if (row._id === "coupon") stats.couponDiscount += row.amount;
+    if (row._id === "manual") stats.manualDiscount += row.amount;
+  }
+
+  const recent = await Order.find({ discount: { $gt: 0 }, status: { $ne: "cancelled" } })
+    .select("table_no subtotal discount discountType couponCode discountBy total createdAt user")
+    .populate("user", "name phone")
+    .sort({ updatedAt: -1 })
+    .limit(10);
+
+  res.json({
+    coupons: coupons.map((c) => ({ ...c, used: usage[c.code]?.n || 0, discountGiven: usage[c.code]?.amount || 0 })),
+    stats,
+    recent,
+  });
+}));
+
+app.post("/api/admin/coupons", requireAdmin, safe(async (req, res) => {
+  const { data, error } = await couponData(req.body);
+  if (error) return res.status(400).json({ error });
+  res.status(201).json(await Coupon.create(data));
+}));
+
+app.put("/api/admin/coupons/:id", requireAdmin, safe(async (req, res) => {
+  const coupon = await Coupon.findById(req.params.id);
+  if (!coupon) return res.status(404).json({ error: "Coupon not found" });
+
+  // quick switch: { active: true/false } only
+  if (Object.keys(req.body).length === 1 && typeof req.body.active === "boolean") {
+    coupon.active = req.body.active;
+    return res.json(await coupon.save());
+  }
+
+  const { data, error } = await couponData(req.body, coupon._id);
+  if (error) return res.status(400).json({ error });
+  // orders store the code, so a code that was already used can't be renamed
+  if (data.code !== coupon.code && (await usedCount(coupon.code)) > 0) {
+    return res.status(400).json({ error: `“${coupon.code}” was already used on orders, so its code can't change. Make a new coupon instead.` });
+  }
+  Object.assign(coupon, data);
+  res.json(await coupon.save());
+}));
+
+// Orders that used it keep their discount (they store the code and amount)
+app.delete("/api/admin/coupons/:id", requireAdmin, safe(async (req, res) => {
+  const coupon = await Coupon.findByIdAndDelete(req.params.id);
+  if (!coupon) return res.status(404).json({ error: "Coupon not found" });
+  res.json({ message: "Coupon removed" });
 }));
 
 // ------------------------- ADMIN: ANALYTICS -------------------------

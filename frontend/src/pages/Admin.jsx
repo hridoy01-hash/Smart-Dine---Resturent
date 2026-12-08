@@ -1,5 +1,5 @@
 // Super admin dashboard: a left sidebar (like a professional admin panel) and the content on the right.
-// Sections: Orders, Analytics, Menu, Customers, Staff, Content, Profile.
+// Sections: Orders, Analytics, Menu, Customers, Staff, Coupons & discounts, Content, Profile.
 // The open section is kept in the address (?tab=menu) so a refresh stays on it.
 //
 // Desktop: the sidebar can be collapsed to icons only.
@@ -17,6 +17,7 @@ import Avatar from "../components/Avatar.jsx";
 import Icon from "../components/Icon.jsx";
 import { BrandMark } from "../components/Header.jsx";
 import AdminContent from "../components/AdminContent.jsx";
+import AdminCoupons from "../components/AdminCoupons.jsx";
 import { useSettings } from "../settings.js";
 import { useConfirm } from "../components/ConfirmDialog.jsx";
 import { logout, useUser } from "../auth.js";
@@ -27,6 +28,7 @@ const SECTIONS = [
   { key: "menu", label: "Menu", icon: "menu", group: "Manage", sub: "Add, edit and price your dishes" },
   { key: "customers", label: "Customers", icon: "users", group: "Manage", sub: "Who orders, how often and how much" },
   { key: "staff", label: "Staff", icon: "staff", group: "Manage", sub: "Kitchen and floor accounts" },
+  { key: "coupons", label: "Coupons & discounts", icon: "ticket", group: "Manage", sub: "Coupon codes for everyone or chosen customers, and every discount given" },
   { key: "content", label: "Content", icon: "image", group: "Manage", sub: "Business name, logo, favicon and the home page banner" },
   { key: "profile", label: "Profile settings", icon: "settings", group: "Account", sub: "Your phone, password and photo" },
 ];
@@ -143,11 +145,12 @@ export default function Admin() {
 
         <main className="admin-content" key={section.key}>
           <p className="section-sub muted">{section.sub}</p>
-          {section.key === "orders" && <OrdersBoard canCancel storageKey="adminOrders" showTitle={false} />}
+          {section.key === "orders" && <OrdersBoard canCancel canInvoice storageKey="adminOrders" showTitle={false} />}
           {section.key === "analytics" && <AdminAnalytics />}
           {section.key === "menu" && <AdminMenu />}
           {section.key === "customers" && <AdminCustomers />}
           {section.key === "staff" && <AdminStaff />}
+          {section.key === "coupons" && <AdminCoupons />}
           {section.key === "content" && <AdminContent />}
           {section.key === "profile" && <ProfileSettings area="admin" />}
         </main>

@@ -9,6 +9,7 @@ import RateOrder from "../components/RateOrder.jsx";
 import Stars from "../components/Stars.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
 import FoodPhoto from "../components/FoodPhoto.jsx";
+import Icon from "../components/Icon.jsx";
 import Pagination, { usePerPage, toPage } from "../components/Pagination.jsx";
 import { OrdersSkeleton } from "../components/Skeleton.jsx";
 import { useConfirm } from "../components/ConfirmDialog.jsx";
@@ -139,6 +140,12 @@ export default function MyOrders() {
                 {order.items.map((it, i) => (
                   <li key={i}><span className="item-line"><FoodPhoto image={it.image} emoji={it.emoji} name={it.name} className="tiny" /> {it.name} × {it.qty}</span><span>৳ {it.price * it.qty}</span></li>
                 ))}
+                {order.discount > 0 && (
+                  <li className="discount-line">
+                    <span><Icon name="ticket" size={15} /> {order.discountType === "coupon" ? `Coupon ${order.couponCode}` : "Discount"}</span>
+                    <span>− ৳ {order.discount}</span>
+                  </li>
+                )}
               </ul>
 
               {/* Cancel: only while the order is still "placed" */}

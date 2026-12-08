@@ -9,7 +9,8 @@ import FoodPhoto from "../components/FoodPhoto.jsx";
 import Icon from "../components/Icon.jsx";
 import { MenuSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../api.js";
-import { useCart, useFavorites, useTable } from "../store.js";
+import { useAppliedCoupon, useCart, useFavorites, useTable } from "../store.js";
+import { couponDiscount, couponTerms, couponValue } from "../coupons.js";
 import { useSettings } from "../settings.js";
 
 // Card background colour, picked from the category name (no names are hardcoded),
@@ -54,12 +55,47 @@ export default function Menu() {
   const navigate = useNavigate();
   const location = useLocation();
   const site = useSettings(); // hero heading, text and image from Admin › Content
+  const [applied, setApplied] = useAppliedCoupon(); // coupon on the cart (saved per customer)
+  const [myCoupons, setMyCoupons] = useState(null);  // coupons this customer can use
+  const [couponInput, setCouponInput] = useState("");
+  const [couponError, setCouponError] = useState("");
+  const [applying, setApplying] = useState(false);
 
   // Load the menu from the backend once
   useEffect(() => {
     api("/menu").then(setMenu).catch((e) => setError(e.message));
     api("/categories").then((list) => setCategoryList(list.map((c) => c.name))).catch(() => setCategoryList(null));
-  }, []);
+    api("/coupons/mine").then(setMyCoupons).catch(() => setMyCoupons([]));
+
+    // a coupon saved on an earlier visit may have expired or been used up meanwhile
+    if (applied) {
+      checkCoupon(applied.code)
+        .then((c) => setApplied(c))
+        .catch((e) => { setApplied(null); setCouponError(e.message); });
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Is the code valid for this customer? (the minimum order is checked here in the page,
+  // so the coupon can stay on while dishes are added)
+  async function checkCoupon(code) {
+    const res = await api("/coupons/check", "POST", { code, subtotal: 1e9 });
+    return res.coupon;
+  }
+
+  async function applyCoupon(code) {
+    const clean = String(code || "").trim().toUpperCase();
+    if (!clean) return;
+    setCouponError("");
+    setApplying(true);
+    try {
+      setApplied(await checkCoupon(clean));
+      setCouponInput("");
+    } catch (err) {
+      setCouponError(err.message);
+    } finally {
+      setApplying(false);
+    }
+  }
 
   // Drop saved cart items that were removed from the menu or are no longer available
   useEffect(() => {
@@ -95,8 +131,11 @@ export default function Menu() {
   }, [all, category, onlyFavs, favorites, search, sort]);
 
   const cartItems = all.filter((m) => cart[m._id]).map((m) => ({ ...m, qty: cart[m._id] }));
-  const total = cartItems.reduce((sum, i) => sum + i.price * i.qty, 0);
+  const subtotal = cartItems.reduce((sum, i) => sum + i.price * i.qty, 0);
   const count = cartItems.reduce((sum, i) => sum + i.qty, 0);
+  const couponOk = applied && subtotal >= (applied.minOrder || 0);
+  const discount = couponOk ? couponDiscount(applied, subtotal) : 0;
+  const total = Math.round((subtotal - discount) * 100) / 100;
 
   // Dish shown in the big circle: first one with a photo, otherwise the first dish's emoji
   const featured = all.find((m) => m.image && m.availability !== "not_available") || all[0];
@@ -108,8 +147,10 @@ export default function Menu() {
       await api("/orders", "POST", {
         table_no: tableNo,
         items: cartItems.map((i) => ({ menu_id: i._id, qty: i.qty })),
+        coupon_code: couponOk ? applied.code : undefined,
       });
       clearCart();
+      setApplied(null);
       navigate("/orders", { state: { placed: true } }); // show the progress page
     } catch (err) {
       setError(err.message);
@@ -144,6 +185,40 @@ export default function Menu() {
             </div>
           </div>
         </section>
+
+        {/* coupons this customer can use (made by the admin) */}
+        {myCoupons && myCoupons.length > 0 && (
+          <section className="my-coupons" aria-label="Your coupons">
+            <div className="my-coupons-head">
+              <h2><Icon name="gift" size={22} /> Your coupons</h2>
+              <span className="muted">{myCoupons.length} available</span>
+            </div>
+            <div className="coupon-row">
+              {myCoupons.map((c) => {
+                const on = applied?.code === c.code;
+                return (
+                  <article key={c.code} className={on ? "coupon-card on" : "coupon-card"}>
+                    <div className="coupon-value">
+                      <strong>{c.type === "percent" ? `${c.value}%` : `৳ ${c.value}`}</strong>
+                      <small>OFF</small>
+                    </div>
+                    <div className="coupon-body">
+                      {c.personal && <span className="coupon-badge">Just for you</span>}
+                      <strong>{c.title || couponValue(c)}</strong>
+                      <small className="muted">{couponTerms(c)}</small>
+                      <div className="coupon-foot">
+                        <code>{c.code}</code>
+                        <button className={on ? "btn small pill-btn ghost" : "btn small pill-btn"} disabled={on || applying} onClick={() => applyCoupon(c.code)}>
+                          {on ? <><Icon name="check" size={15} strokeWidth={2.4} /> Applied</> : "Apply"}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <div className="layout">
           <section id="menu">
@@ -246,7 +321,32 @@ export default function Menu() {
               </ul>
             )}
 
-            <div className="cart-sub"><span>Subtotal</span><span>৳ {total}</span></div>
+            {/* coupon */}
+            <div className="cart-coupon">
+              {applied ? (
+                <div className={couponOk ? "applied-coupon" : "applied-coupon waiting"}>
+                  <Icon name="ticket" size={18} />
+                  <div>
+                    <strong>{applied.code}</strong>
+                    <small>
+                      {couponOk
+                        ? `${couponValue(applied)} applied`
+                        : `Add ৳ ${Math.ceil(applied.minOrder - subtotal)} more to use this coupon`}
+                    </small>
+                  </div>
+                  <button className="cart-remove" onClick={() => setApplied(null)} aria-label="Remove coupon"><Icon name="close" size={16} /></button>
+                </div>
+              ) : (
+                <form className="coupon-form" onSubmit={(e) => { e.preventDefault(); applyCoupon(couponInput); }}>
+                  <input value={couponInput} onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponError(""); }} placeholder="Coupon code" aria-label="Coupon code" maxLength={20} />
+                  <button className="btn ghost" disabled={applying || !couponInput.trim()}>{applying ? "…" : "Apply"}</button>
+                </form>
+              )}
+              {couponError && <p className="error coupon-error" role="alert">{couponError}</p>}
+            </div>
+
+            <div className="cart-sub"><span>Subtotal</span><span>৳ {subtotal}</span></div>
+            {discount > 0 && <div className="cart-sub discount"><span>Discount ({applied.code})</span><span>− ৳ {discount}</span></div>}
             <div className="cart-total"><span>Total</span><strong key={total} className="bump">৳ {total}</strong></div>
             {error && <p className="error" role="alert">{error}</p>}
             <button className="btn block cart-place" disabled={cartItems.length === 0 || placing} onClick={placeOrder}>

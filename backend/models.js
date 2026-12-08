@@ -53,12 +53,38 @@ const settingsSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Coupon codes made by the admin.
+// How many times a coupon was used is counted from the (not cancelled) orders,
+// so cancelling an order gives the use back automatically.
+const couponSchema = new mongoose.Schema(
+  {
+    code: { type: String, required: true, unique: true, uppercase: true, trim: true },
+    title: { type: String, default: "" },        // short text the customer sees, e.g. "Weekend treat"
+    type: { type: String, enum: ["percent", "fixed"], default: "percent" },
+    value: { type: Number, required: true },     // 10 = 10% (percent) or ৳10 (fixed)
+    minOrder: { type: Number, default: 0 },      // order must be at least this much
+    maxDiscount: { type: Number, default: 0 },   // cap for percent coupons (0 = no cap)
+    expiresAt: { type: Date, default: null },    // null = never expires
+    usageLimit: { type: Number, default: 0 },    // total uses for everyone (0 = no limit)
+    perCustomer: { type: Number, default: 1 },   // uses per customer (0 = no limit)
+    audience: { type: String, enum: ["all", "selected"], default: "all" },
+    customers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }], // when audience = "selected"
+    active: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }, // who ordered
     table_no: { type: Number, required: true },                                  // restaurant table
     items: [{ name: String, emoji: String, image: String, price: Number, qty: Number }],        // what they ordered
-    total: { type: Number, required: true },
+    subtotal: Number,                          // items added up (old orders don't have it: then subtotal = total)
+    discount: { type: Number, default: 0 },    // money taken off
+    discountType: { type: String, enum: ["coupon", "manual"] },
+    couponCode: String,                        // when discountType = "coupon"
+    discountBy: { type: String, enum: ["customer", "admin"] }, // who applied it
+    total: { type: Number, required: true },   // what the customer pays = subtotal - discount
 
     // the 4 steps, or "cancelled"
     status: { type: String, enum: [...STATUSES, "cancelled"], default: "placed" },
@@ -80,5 +106,6 @@ module.exports = {
   Menu: mongoose.model("Menu", menuSchema),
   Category: mongoose.model("Category", categorySchema),
   Settings: mongoose.model("Settings", settingsSchema),
+  Coupon: mongoose.model("Coupon", couponSchema),
   Order: mongoose.model("Order", orderSchema),
 };
