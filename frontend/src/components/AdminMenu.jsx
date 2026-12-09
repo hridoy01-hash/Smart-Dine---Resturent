@@ -131,15 +131,8 @@ export default function AdminMenu() {
             <label>Sale price (৳)
               <input type="number" min="1" step="any" value={form.price} onChange={update("price")} required />
             </label>
-            <label>Compare price (৳) <small className="muted">optional</small>
+            <label>Compare price (৳)
               <input type="number" min="0" step="any" value={form.comparePrice} onChange={update("comparePrice")} placeholder="Original price, e.g. 350" />
-              <small className={`field-hint${form.comparePrice !== "" && Number(form.comparePrice) > 0 && !percentOff(form.price, form.comparePrice) ? " bad" : ""}`}>
-                {percentOff(form.price, form.comparePrice)
-                  ? `Customers see ৳ ${form.comparePrice} struck through · ${percentOff(form.price, form.comparePrice)}% off`
-                  : form.comparePrice !== "" && Number(form.comparePrice) > 0
-                    ? "Must be higher than the sale price"
-                    : "Shown struck through next to the sale price"}
-              </small>
             </label>
             <label>Category
               <select value={form.category} onChange={update("category")} required>
