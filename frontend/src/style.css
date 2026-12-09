@@ -391,7 +391,7 @@ textarea:focus { border-color: var(--basil); }
 .brand-mark.light { background: linear-gradient(140deg, var(--saffron) 0%, #f7c55b 100%); color: var(--ink); box-shadow: 0 6px 16px -4px rgba(240, 168, 28, .55); }
 
 .page-head { align-items: flex-end; gap: 1rem; }
-.page-sub { margin-top: -.9rem; margin-bottom: 1.25rem; font-size: .92rem; }
+.page-sub { margin-bottom: 1.25rem; font-size: .92rem; }
 .toolbar { display: flex; justify-content: flex-end; gap: .5rem; margin: -2.6rem 0 1.25rem; min-height: 2.1rem; }
 .ok-box { background: #e5f2ec; color: var(--basil-dark); padding: .7rem .9rem; border-radius: 10px; font-size: .92rem; font-weight: 600; margin-bottom: 1rem; animation: fadeUp .35s backwards; }
 input:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 4px rgba(30, 107, 79, .12); }
