@@ -1046,7 +1046,9 @@ label.check-line input { width: 18px; height: 18px; accent-color: var(--basil); 
 .invoice-modal { width: 100%; max-width: 960px; background: #f4f5f7; border-radius: 22px; box-shadow: var(--shadow-lg); overflow: hidden; animation: modalIn .28s var(--ease-out); }
 .invoice-top { display: flex; align-items: center; justify-content: space-between; padding: .9rem 1.1rem .9rem 1.4rem; background: #fff; border-bottom: 1px solid var(--line); }
 .invoice-top h2 { font-family: "Fraunces", Georgia, serif; font-size: 1.25rem; display: inline-flex; align-items: center; gap: .5rem; }
-.invoice-body { display: grid; grid-template-columns: 1fr 300px; gap: 1.25rem; padding: 1.25rem; align-items: start; }
+/* grid-auto-rows: max-content: the body is a height-limited scroll box, and "auto" rows would let the
+   paper's row (overflow: hidden) shrink, so the paper slid over the discount box on phones */
+.invoice-body { display: grid; grid-template-columns: 1fr 300px; grid-auto-rows: max-content; gap: 1.25rem; padding: 1.25rem; align-items: start; }
 .invoice-paper { position: relative; overflow: hidden; isolation: isolate; background: #fff; border-radius: 14px; padding: 2rem; box-shadow: var(--shadow-sm); color: #1c2430; }
 /* big faded "PAID" behind the invoice */
 .inv-watermark {
@@ -1074,7 +1076,7 @@ label.check-line input { width: 18px; height: 18px; accent-color: var(--basil); 
 .inv-discount { color: var(--basil); font-weight: 600; }
 .inv-grand { padding-top: .6rem; margin-top: .2rem; border-top: 2px solid #1c2430; font-size: 1.15rem; font-weight: 800; }
 .inv-thanks { margin-top: 2rem; text-align: center; color: var(--muted); font-size: .9rem; }
-.invoice-side { background: #fff; border-radius: 14px; padding: 1.1rem; box-shadow: var(--shadow-sm); display: grid; gap: .2rem; }
+.invoice-side { position: relative; z-index: 1; background: #fff; border-radius: 14px; padding: 1.1rem; box-shadow: var(--shadow-sm); display: grid; gap: .2rem; }
 .invoice-side h3 { font-size: 1rem; margin-bottom: .6rem; }
 .invoice-side label { margin-bottom: .75rem; }
 .invoice-side .small-note { margin-top: .5rem; }
