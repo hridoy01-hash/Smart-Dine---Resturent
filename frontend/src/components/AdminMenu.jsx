@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { api } from "../api.js";
+import { percentOff } from "../pricing.js";
 import FoodPhoto from "./FoodPhoto.jsx";
 import { TableSkeleton } from "./Skeleton.jsx";
 import { useConfirm } from "./ConfirmDialog.jsx";
@@ -13,7 +14,7 @@ const AVAILABILITY = [
   { value: "not_available", label: "Not available" },
 ];
 
-const EMPTY = { name: "", description: "", price: "", category: "", image: "", availability: "available" };
+const EMPTY = { name: "", description: "", price: "", comparePrice: "", category: "", image: "", availability: "available" };
 
 export default function AdminMenu() {
   const [items, setItems] = useState(null); // null = loading
@@ -47,6 +48,9 @@ export default function AdminMenu() {
     e.preventDefault();
     setError("");
     setMessage("");
+    if (form.comparePrice !== "" && Number(form.comparePrice) > 0 && !(Number(form.comparePrice) > Number(form.price))) {
+      return setError("Compare price must be higher than the sale price (or leave it empty)");
+    }
     try {
       if (editingId) {
         await api(`/admin/menu/${editingId}`, "PUT", form);
@@ -69,6 +73,7 @@ export default function AdminMenu() {
       name: item.name,
       description: item.description || "",
       price: item.price,
+      comparePrice: item.comparePrice || "",
       category: item.category || categoryNames[0] || "",
       image: item.image || "",
       availability: item.availability || "available",
@@ -123,8 +128,18 @@ export default function AdminMenu() {
             <label>Name
               <input value={form.name} onChange={update("name")} required />
             </label>
-            <label>Price (৳)
-              <input type="number" min="1" value={form.price} onChange={update("price")} required />
+            <label>Sale price (৳)
+              <input type="number" min="1" step="any" value={form.price} onChange={update("price")} required />
+            </label>
+            <label>Compare price (৳) <small className="muted">optional</small>
+              <input type="number" min="0" step="any" value={form.comparePrice} onChange={update("comparePrice")} placeholder="Original price, e.g. 350" />
+              <small className={`field-hint${form.comparePrice !== "" && Number(form.comparePrice) > 0 && !percentOff(form.price, form.comparePrice) ? " bad" : ""}`}>
+                {percentOff(form.price, form.comparePrice)
+                  ? `Customers see ৳ ${form.comparePrice} struck through · ${percentOff(form.price, form.comparePrice)}% off`
+                  : form.comparePrice !== "" && Number(form.comparePrice) > 0
+                    ? "Must be higher than the sale price"
+                    : "Shown struck through next to the sale price"}
+              </small>
             </label>
             <label>Category
               <select value={form.category} onChange={update("category")} required>
@@ -170,7 +185,12 @@ export default function AdminMenu() {
               <tr key={item._id}>
                 <td><span className="item-line"><FoodPhoto image={item.image} emoji={item.emoji} name={item.name} className="tiny" /> {item.name}</span></td>
                 <td>{item.category}</td>
-                <td>৳ {item.price}</td>
+                <td>
+                  <span className="price-stack">
+                    <strong>৳ {item.price}</strong>
+                    {percentOff(item.price, item.comparePrice) && <s className="compare-price">৳ {item.comparePrice}</s>}
+                  </span>
+                </td>
                 <td>
                   <select value={item.availability || "available"} onChange={(e) => changeAvailability(item, e.target.value)}>
                     {AVAILABILITY.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}

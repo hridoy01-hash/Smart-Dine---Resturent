@@ -22,7 +22,8 @@ const userSchema = new mongoose.Schema(
 const menuSchema = new mongoose.Schema({
   name: { type: String, required: true },
   description: String,
-  price: { type: Number, required: true },
+  price: { type: Number, required: true },        // the SALE price: what the customer pays
+  comparePrice: { type: Number, default: null },  // optional "was" price, shown struck through (must be higher than price)
   category: String,
   emoji: String,  // old icon, only used when a dish has no image
   image: String,  // link (URL) of the dish photo

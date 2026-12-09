@@ -12,6 +12,7 @@ import { api } from "../api.js";
 import { SESSION_ENDED, tableHeaders, useAppliedCoupon, useCart, useFavorites, useTableNote, useTableSession } from "../store.js";
 import { couponDiscount, couponValue } from "../coupons.js";
 import { useSettings } from "../settings.js";
+import { percentOff } from "../pricing.js";
 
 // Card background colour, picked from the category name (no names are hardcoded),
 // so a category always gets the same colour, including ones the admin adds later.
@@ -255,6 +256,7 @@ export default function Menu() {
                       <FoodPhoto image={item.image} emoji={item.emoji} name={item.name} />
                       {late && <span className="tag late">Running late</span>}
                       {notAvailable && <span className="tag off">Not available</span>}
+                      {percentOff(item.price, item.comparePrice) && <span className="tag sale">{percentOff(item.price, item.comparePrice)}% off</span>}
                       <button
                         className={fav ? "heart-btn on" : "heart-btn"}
                         onClick={() => toggleFavorite(item._id)}
@@ -268,7 +270,12 @@ export default function Menu() {
                       <h3>{item.name}</h3>
                       <p>{item.description}</p>
                       <div className="dish-foot">
-                        <span className="price">৳ {item.price}</span>
+                        <span className="price-stack">
+                          <span className="price">৳ {item.price}</span>
+                          {percentOff(item.price, item.comparePrice) && (
+                            <s className="compare-price" aria-label={`Original price ৳ ${item.comparePrice}`}>৳ {item.comparePrice}</s>
+                          )}
+                        </span>
 
                         {notAvailable ? (
                           <button className="btn small pill-btn" disabled>Unavailable</button>

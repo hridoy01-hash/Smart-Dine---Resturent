@@ -804,11 +804,23 @@ app.get("/api/admin/customers/:id/orders", requireAdmin, safe(async (req, res) =
 // Take only the fields we allow from the request
 function pickMenuFields(body) {
   const data = {};
-  for (const field of ["name", "description", "price", "category", "image", "availability"]) {
+  for (const field of ["name", "description", "price", "comparePrice", "category", "image", "availability"]) {
     if (body[field] !== undefined) data[field] = body[field];
   }
   if (data.image !== undefined) data.image = String(data.image).trim();
+  // compare price: empty / 0 = none
+  if (data.comparePrice !== undefined) {
+    data.comparePrice = data.comparePrice === "" || data.comparePrice === null || Number(data.comparePrice) === 0 ? null : Number(data.comparePrice);
+  }
   return data;
+}
+
+// The compare ("was") price must be higher than the sale price, or there is no discount to show
+function comparePriceError(price, comparePrice) {
+  if (comparePrice === null || comparePrice === undefined) return null;
+  if (!(comparePrice > 0)) return "Compare price must be a number greater than 0 (or leave it empty)";
+  if (!(comparePrice > Number(price))) return "Compare price must be higher than the sale price (or leave it empty)";
+  return null;
 }
 
 // Returns an error message, or null if everything is fine
@@ -834,7 +846,7 @@ app.post("/api/admin/menu", requireAdmin, safe(async (req, res) => {
   const data = pickMenuFields(req.body);
   if (!data.name || data.price === undefined) return res.status(400).json({ error: "Name and price are required" });
 
-  const error = menuError(data) || (await categoryError(data));
+  const error = menuError(data) || comparePriceError(data.price, data.comparePrice) || (await categoryError(data));
   if (error) return res.status(400).json({ error });
 
   data.price = Number(data.price);
@@ -847,6 +859,16 @@ app.put("/api/admin/menu/:id", requireAdmin, safe(async (req, res) => {
 
   const error = menuError(data) || (await categoryError(data));
   if (error) return res.status(400).json({ error });
+
+  // check the compare price against the price the dish WILL have (either may be changing)
+  if (data.price !== undefined || data.comparePrice !== undefined) {
+    const current = await Menu.findById(req.params.id).select("price comparePrice");
+    if (!current) return res.status(404).json({ error: "Dish not found" });
+    const price = data.price !== undefined ? data.price : current.price;
+    const compare = data.comparePrice !== undefined ? data.comparePrice : current.comparePrice;
+    const compareErr = comparePriceError(price, compare);
+    if (compareErr) return res.status(400).json({ error: compareErr });
+  }
 
   if (data.price !== undefined) data.price = Number(data.price);
   const food = await Menu.findByIdAndUpdate(req.params.id, data, { new: true });
