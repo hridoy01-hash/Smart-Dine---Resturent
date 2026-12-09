@@ -13,6 +13,7 @@ import TableQrModal from "./TableQrModal.jsx";
 
 const STATUS = {
   available: { label: "Available", cls: "active" },
+  seated: { label: "Seated", cls: "seated" },
   booked: { label: "Booked", cls: "used" },
   disabled: { label: "Disabled", cls: "paused" },
 };
@@ -127,7 +128,7 @@ export default function AdminTables() {
     <>
       <div className="stat-grid">
         <div className="stat-card"><div className="stat-label">Tables</div><div className="stat-value">{tables ? list.length : "·"}</div><div className="stat-note">{count("disabled")} disabled</div></div>
-        <div className="stat-card"><div className="stat-label">Available</div><div className="stat-value good">{tables ? count("available") : "·"}</div><div className="stat-note">ready for customers</div></div>
+        <div className="stat-card"><div className="stat-label">Available</div><div className="stat-value good">{tables ? count("available") + count("seated") : "·"}</div><div className="stat-note">{count("seated") > 0 ? `${count("seated")} with someone seated` : "ready for customers"}</div></div>
         <div className="stat-card"><div className="stat-label">Booked</div><div className="stat-value warn">{tables ? count("booked") : "·"}</div><div className="stat-note">freed when the order is completed</div></div>
       </div>
 
@@ -212,6 +213,15 @@ export default function AdminTables() {
                   ) : (
                     <p className="muted small-note">No open orders (completed or cancelled). You can release this table.</p>
                   )}
+                </div>
+              ) : t.status === "seated" ? (
+                <div className="booking seated">
+                  <div className="booking-who">
+                    <Icon name="user" size={16} />
+                    <span><strong>{t.seatedBy?.name || "A customer"}</strong>{t.seatedBy?.phone && <small> · {t.seatedBy.phone}</small>}</span>
+                    <small className="muted">active {ago(t.seatedAt)}</small>
+                  </div>
+                  <p className="muted small-note">Scanned the QR and is looking at the menu. Not booked yet: the table is booked when they place an order.</p>
                 </div>
               ) : (
                 <p className="muted table-idle">{t.status === "disabled" ? "QR code switched off. Nobody can order here." : "Free. It is booked automatically when a customer orders here."}</p>

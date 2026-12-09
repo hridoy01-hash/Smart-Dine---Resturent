@@ -10,6 +10,9 @@
 //      never be used to log in, and it is tied to the customer and to the table's QR version.
 //   3. When an order is placed the server takes the table from that session (never from the
 //      browser) and books the table atomically, so two customers can never book the same table.
+//      Before that, a scan only marks the table "seated" (the admin sees someone is sitting there).
+//      Seated is NOT a booking: it never blocks anyone, and it fades after SEATED_MINUTES without
+//      activity (the customer's menu checks in every minute or so while it is open).
 //   4. The table is free again only when the admin completes the order(s) or releases the table.
 //   5. Regenerating a QR code bumps qrVersion: the old QR and every session made from it stop working.
 //   6. Releasing a table (admin release, or completing the last open order) bumps releaseCount:
@@ -23,6 +26,7 @@ const { requireLogin, requireAdmin } = require("./middleware");
 const { orderChanged, tablesChanged } = require("./realtime");
 
 const SESSION_HOURS = Number(process.env.TABLE_SESSION_HOURS) || 4;
+const SEATED_MINUTES = 15;
 const sessionSecret = () => `${process.env.JWT_SECRET}:table-session`;
 const qrKey = () => crypto.createHash("sha256").update(`qr-token:${process.env.QR_SECRET || process.env.JWT_SECRET}`).digest();
 
@@ -136,7 +140,7 @@ const customerTable = (t, userId) => ({ number: t.number, label: t.label, status
 // ------------------------- booking -------------------------
 
 // Freeing a table also ends the table sessions made before (releaseCount + 1)
-const releaseUpdate = { $set: { bookedBy: null }, $unset: { bookedAt: 1 }, $inc: { releaseCount: 1 } };
+const releaseUpdate = { $set: { bookedBy: null, seatedBy: null }, $unset: { bookedAt: 1, seatedAt: 1 }, $inc: { releaseCount: 1 } };
 // Undoing a booking made a moment ago (saving the order failed) must NOT end the customer's session
 const undoUpdate = { $set: { bookedBy: null }, $unset: { bookedAt: 1 } };
 
@@ -147,7 +151,7 @@ async function bookTable(table, userId) {
   const now = new Date();
   const won = await Table.findOneAndUpdate(
     { _id: table._id, active: true, qrVersion: table.qrVersion, bookedBy: null },
-    { $set: { bookedBy: userId, bookedAt: now } },
+    { $set: { bookedBy: userId, bookedAt: now, seatedBy: null }, $unset: { seatedAt: 1 } }, // seated -> booked
     { new: true }
   );
   if (won) return { newlyBooked: true, bookedAt: now };
@@ -171,6 +175,29 @@ function openOrdersFilter(table) {
     completedAt: null,
     ...(table.bookedAt ? { createdAt: { $gte: new Date(table.bookedAt.getTime() - 1000) } } : {}),
   };
+}
+
+// ------------------------- seated (scanned, not ordered yet) -------------------------
+
+const seatedSince = () => new Date(Date.now() - SEATED_MINUTES * 60 * 1000);
+const isSeated = (t) => Boolean(t.seatedBy && t.seatedAt && t.seatedAt > seatedSince());
+const clearSeated = { $set: { seatedBy: null }, $unset: { seatedAt: 1 } };
+
+// Mark this customer as sitting at this (free) table. Returns true when the admin's view changed.
+// Only when nobody else is seated there right now (no flip-flopping between two phones).
+async function markSeated(table, userId) {
+  if (table.bookedBy) return false; // booked tables show the booking instead
+  const now = new Date();
+  const mine = table.seatedBy && String(table.seatedBy) === String(userId);
+  if (mine && table.seatedAt > new Date(now - 60 * 1000)) return false; // refreshed less than a minute ago
+  const r = await Table.updateOne(
+    { _id: table._id, bookedBy: null, $or: [{ seatedBy: userId }, { seatedBy: null }, { seatedAt: { $lte: seatedSince() } }] },
+    { $set: { seatedBy: userId, seatedAt: now } }
+  );
+  const newlySeated = r.modifiedCount === 1 && !(mine && isSeated(table));
+  // moved tables: they are not sitting at the old one any more
+  const moved = await Table.updateMany({ seatedBy: userId, _id: { $ne: table._id } }, clearSeated);
+  return newlySeated || moved.modifiedCount > 0;
 }
 
 // ------------------------- routes -------------------------
@@ -204,6 +231,10 @@ function registerTableRoutes(app, safe) {
     }
 
     await Table.updateOne({ _id: table._id }, { $inc: { scans: 1 }, $set: { lastScanAt: new Date() } });
+
+    // not booked yet (that happens when they order): only show the admin someone is sitting here
+    if (await markSeated(table, req.user.id)) tablesChanged();
+
     res.json({
       session: makeSession(req.user.id, table),
       expiresAt: Date.now() + SESSION_HOURS * 3600 * 1000,
@@ -215,15 +246,17 @@ function registerTableRoutes(app, safe) {
   app.get("/api/tables/current", requireLogin, safe(async (req, res) => {
     const s = await tableFromSession(req);
     if (s.error) return res.status(s.status).json({ code: s.code, error: s.error });
+    if (await markSeated(s.table, req.user.id)) tablesChanged(); // still here: keep "seated" fresh
     res.json({ table: customerTable(s.table, req.user.id), expiresAt: s.expiresAt });
   }));
 
   // ---------- admin: Tables & QR codes ----------
 
   app.get("/api/admin/tables", requireAdmin, safe(async (req, res) => {
-    const tables = await Table.find().select(ADMIN_HIDE).populate("bookedBy", "name phone").sort({ number: 1 }).lean();
+    const tables = await Table.find().select(ADMIN_HIDE).populate("bookedBy", "name phone").populate("seatedBy", "name phone").sort({ number: 1 }).lean();
     for (const t of tables) {
-      t.status = !t.active ? "disabled" : t.bookedBy ? "booked" : "available";
+      t.status = !t.active ? "disabled" : t.bookedBy ? "booked" : isSeated(t) ? "seated" : "available";
+      if (t.status !== "seated") { t.seatedBy = null; t.seatedAt = null; }
       t.openOrders = t.bookedBy
         ? await Order.find(openOrdersFilter({ ...t, bookedBy: t.bookedBy._id })).select("status total createdAt").sort({ createdAt: -1 }).lean()
         : [];
@@ -281,7 +314,7 @@ function registerTableRoutes(app, safe) {
   app.post("/api/admin/tables/:id/regenerate", requireAdmin, safe(async (req, res) => {
     const table = await Table.findByIdAndUpdate(
       req.params.id,
-      { $set: { ...newQr(), failedScans: 0 }, $unset: { lastFailedAt: 1 }, $inc: { qrVersion: 1 } },
+      { $set: { ...newQr(), failedScans: 0, seatedBy: null }, $unset: { lastFailedAt: 1, seatedAt: 1 }, $inc: { qrVersion: 1 } },
       { new: true }
     ).select(ADMIN_HIDE);
     if (!table) return res.status(404).json({ error: "Table not found" });

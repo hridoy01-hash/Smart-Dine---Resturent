@@ -86,6 +86,8 @@ const tableSchema = new mongoose.Schema(
     qrCreatedAt: Date,
     bookedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     bookedAt: Date,
+    seatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }, // scanned the QR, has not ordered yet (NOT a booking)
+    seatedAt: Date,                                      // last time that customer was active at this table
     releaseCount: { type: Number, default: 0 },          // +1 each time the table is freed: older sessions end
     scans: { type: Number, default: 0 },
     lastScanAt: Date,

@@ -1325,3 +1325,9 @@ label.check-line input { width: 18px; height: 18px; accent-color: var(--basil); 
   .live-toasts { top: auto; bottom: 1rem; right: 50%; transform: translateX(50%); }
   .topbar-right .live-pill { font-size: 0; gap: 0; padding: .45rem; }
 }
+
+/* table: a customer scanned the QR but has not ordered yet (not a booking) */
+.status-pill.seated { background: #e6f0fb; color: #1d4f8a; }
+.table-card.seated { border-color: #a9c8ec; }
+.table-card.seated .table-num { background: #2f6db3; }
+.booking.seated { background: #f1f6fd; }
