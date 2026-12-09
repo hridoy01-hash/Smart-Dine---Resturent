@@ -9,6 +9,7 @@ import Icon from "./Icon.jsx";
 import { BrandMark } from "./Header.jsx";
 import { useSettings } from "../settings.js";
 import { useLiveStatus } from "../socket.js";
+import { fmtTime } from "../time.js";
 
 function Clock() {
   const [now, setNow] = useState(new Date());
@@ -19,7 +20,7 @@ function Clock() {
   return (
     <span className="s-clock">
       <Icon name="clock" size={16} />
-      {now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+      {fmtTime(now)}
       <small>{now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</small>
     </span>
   );

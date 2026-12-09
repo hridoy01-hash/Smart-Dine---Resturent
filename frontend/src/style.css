@@ -1511,22 +1511,22 @@ label.check-line input { width: 18px; height: 18px; accent-color: var(--basil); 
 .eta-picker { display: flex; gap: .5rem; align-items: stretch; flex-wrap: wrap; }
 .eta-quick { flex: 1 1 170px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px; border-radius: 12px; background: #fff; border: 1px solid #ead7a8; }
 .eta-quick button { border: 0; border-radius: 9px; background: transparent; font: inherit; font-weight: 600; font-size: .9rem; padding: .5rem 0; cursor: pointer; color: var(--ink); transition: background .2s, color .2s; }
-.eta-quick button:hover { background: #fdf1d6; }
+@media (hover: hover) { .eta-quick button:not(.active):hover { background: #fdf1d6; } }
 .eta-quick button.active { background: var(--ink); color: #fff; }
-.stepper { flex: 0 0 auto; display: flex; align-items: center; border-radius: 12px; background: #fff; border: 1px solid #ead7a8; overflow: hidden; }
-.stepper button { width: 38px; align-self: stretch; border: 0; background: transparent; font-size: 1.15rem; font-weight: 600; cursor: pointer; color: var(--ink); }
-.stepper button:hover { background: #fdf1d6; }
-.stepper input { width: 3rem; border: 0; padding: .5rem 0; text-align: center; font-weight: 700; border-radius: 0; -moz-appearance: textfield; }
-.stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.stepper input:focus { box-shadow: none; }
-.stepper:focus-within { box-shadow: 0 0 0 4px rgba(30, 107, 79, .12); border-color: var(--basil); }
+.eta-stepper { flex: 0 0 auto; display: flex; align-items: center; border-radius: 12px; background: #fff; border: 1px solid #ead7a8; overflow: hidden; }
+.eta-stepper button { width: 38px; align-self: stretch; border: 0; background: transparent; font-size: 1.15rem; font-weight: 600; cursor: pointer; color: var(--ink); }
+@media (hover: hover) { .eta-stepper button:hover { background: #fdf1d6; } }
+.eta-stepper input { width: 3rem; border: 0; padding: .5rem 0; text-align: center; font-weight: 700; border-radius: 0; -moz-appearance: textfield; }
+.eta-stepper input::-webkit-outer-spin-button, .eta-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.eta-stepper input:focus { box-shadow: none; }
+.eta-stepper:focus-within { box-shadow: 0 0 0 4px rgba(30, 107, 79, .12); border-color: var(--basil); }
 .approve-btn { display: flex; align-items: center; justify-content: center; gap: .4rem; padding: .8rem 1rem; border-radius: 12px; font-size: .95rem; box-shadow: 0 8px 18px -10px rgba(30, 107, 79, .8); }
 .approve-btn:disabled { opacity: 1; background: #b9c9c1; box-shadow: none; }
 .approve-card .error { margin: 0; }
 @media (max-width: 420px) {
   .eta-quick { flex-basis: 100%; }
-  .stepper { flex: 1 1 100%; justify-content: space-between; }
-  .stepper button { width: 48px; }
+  .eta-stepper { flex: 1 1 100%; justify-content: space-between; }
+  .eta-stepper button { width: 48px; }
 }
 
 /* ---------- timing card polish ---------- */
@@ -1539,4 +1539,14 @@ label.check-line input { width: 18px; height: 18px; accent-color: var(--basil); 
 .eta-actions .btn:only-child { grid-column: 1 / -1; }
 .eta-editor { border-radius: 16px; background: #fff; box-shadow: var(--shadow-sm); }
 .eta-actions .error { grid-column: 1 / -1; }
-.stepper button { box-shadow: none; border-radius: 0; height: auto; padding: 0; }
+.eta-stepper button { box-shadow: none; border-radius: 0; height: auto; padding: 0; }
+
+/* menu qty buttons: no grey tap flash or stuck colour on phones (keyboard focus ring stays) */
+.stepper button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.stepper button:focus:not(:focus-visible) { outline: none; }
+.stepper button:not(.plus):hover, .stepper button:not(.plus):focus { background: #fff; }
+.stepper button.plus:hover, .stepper button.plus:focus { background: var(--basil); }
+@media (hover: hover) {
+  .stepper button:not(.plus):hover { background: #f1f4f2; }
+  .stepper button.plus:hover { background: var(--basil-dark); }
+}

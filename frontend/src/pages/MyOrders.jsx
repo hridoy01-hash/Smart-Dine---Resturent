@@ -16,6 +16,7 @@ import { OrdersSkeleton } from "../components/Skeleton.jsx";
 import { useConfirm } from "../components/ConfirmDialog.jsx";
 import { api } from "../api.js";
 import { useLiveRefresh, useLiveStatus } from "../socket.js";
+import { fmtDateTime } from "../time.js";
 
 export default function MyOrders() {
   const [data, setData] = useState(null); // null = still loading
@@ -128,7 +129,7 @@ export default function MyOrders() {
                 <div>
                   <h3>Table {order.table_no}</h3>
                   <small className="muted">
-                    Order #{order._id.slice(-5).toUpperCase()} · {new Date(order.createdAt).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                    Order #{order._id.slice(-5).toUpperCase()} · {fmtDateTime(order.createdAt)}
                   </small>
                 </div>
                 <strong className={cancelled ? "price struck" : "price"}>৳ {order.total}</strong>

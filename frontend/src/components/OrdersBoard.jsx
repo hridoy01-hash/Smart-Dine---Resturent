@@ -23,6 +23,7 @@ import { api } from "../api.js";
 import { useLiveRefresh } from "../socket.js";
 import Icon from "./Icon.jsx";
 import InvoiceModal from "./InvoiceModal.jsx";
+import { fmtDateTime } from "../time.js";
 
 // what the button says, and which step comes next
 const NEXT = {
@@ -117,7 +118,7 @@ function AssignBox({ order, staff, onAssigned }) {
                     <button type="button" key={m} className={etaNum === m ? "active" : ""} aria-pressed={etaNum === m} onClick={() => { setEta(String(m)); setError(""); }}>{m}</button>
                   ))}
                 </div>
-                <div className="stepper">
+                <div className="eta-stepper">
                   <button type="button" onClick={() => bump(-1)} aria-label="One minute less">−</button>
                   <input type="number" min="1" max="240" step="1" inputMode="numeric" value={eta} onChange={(e) => { setEta(e.target.value); setError(""); }} aria-label="Estimated minutes" />
                   <button type="button" onClick={() => bump(1)} aria-label="One minute more">+</button>
@@ -327,7 +328,7 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
                     <strong>{order.user?.name || "Customer"}</strong>
                     {order.user?.phone && <small className="muted">{order.user.phone}</small>}
                     <small className="muted">
-                      #{order._id.slice(-5).toUpperCase()} · {new Date(order.createdAt).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                      #{order._id.slice(-5).toUpperCase()} · {fmtDateTime(order.createdAt)}
                     </small>
                   </div>
                   {order.total !== undefined && (

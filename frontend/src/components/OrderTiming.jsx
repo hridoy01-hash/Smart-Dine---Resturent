@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import Icon from "./Icon.jsx";
+import { fmtTime } from "../time.js";
 
 // The current time, updated every 15 seconds (so the minutes count by themselves)
 export function useNow(every = 15000) {
@@ -23,7 +24,7 @@ export function duration(ms) {
   return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
 }
 
-const clock = (d) => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const clock = fmtTime;
 const isActive = (o) => o.status !== "served" && o.status !== "cancelled";
 
 // viewer = "customer" | "staff"   (staff = the admin or a staff member)

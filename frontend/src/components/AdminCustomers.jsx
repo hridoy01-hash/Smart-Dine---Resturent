@@ -5,9 +5,10 @@ import { api } from "../api.js";
 import Stars from "./Stars.jsx";
 import Pagination, { usePerPage, paginate } from "./Pagination.jsx";
 import { StatsSkeleton, TableSkeleton, HistorySkeleton } from "./Skeleton.jsx";
+import { fmtDateTimeYear } from "../time.js";
 
 const fmt = (date) =>
-  date ? new Date(date).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+  date ? fmtDateTimeYear(date) : "–";
 const fmtDay = (date) => new Date(date).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 
 export default function AdminCustomers() {

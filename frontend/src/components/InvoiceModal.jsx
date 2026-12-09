@@ -8,6 +8,7 @@ import { api } from "../api.js";
 import Icon from "./Icon.jsx";
 import { BrandMark } from "./Header.jsx";
 import { useSettings } from "../settings.js";
+import { fmtTime } from "../time.js";
 
 const subtotalOf = (o) => (o.subtotal ?? o.items.reduce((s, i) => s + i.price * i.qty, 0));
 
@@ -115,7 +116,7 @@ export default function InvoiceModal({ order, onClose, onUpdated }) {
             <div className="inv-meta">
               <div><small>Billed to</small><strong>{order.user?.name || "Customer"}</strong>{order.user?.phone && <span>{order.user.phone}</span>}</div>
               <div><small>Table</small><strong>{order.table_no}</strong></div>
-              <div><small>Date</small><strong>{date.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</strong><span>{date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>
+              <div><small>Date</small><strong>{date.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</strong><span>{fmtTime(date)}</span></div>
             </div>
 
             <table className="inv-items">

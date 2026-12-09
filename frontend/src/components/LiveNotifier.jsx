@@ -9,10 +9,11 @@ import { useNavigate } from "react-router-dom";
 import { useUser } from "../auth.js";
 import { useLiveEvent } from "../socket.js";
 import Icon from "./Icon.jsx";
+import { fmtTime } from "../time.js";
 
 // ---------- what each person is told ----------
 
-const at = (d) => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const at = fmtTime;
 
 function messageFor(role, e, myId) {
   const t = `Table ${e.table_no}`;

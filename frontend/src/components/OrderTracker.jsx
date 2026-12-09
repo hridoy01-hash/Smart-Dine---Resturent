@@ -8,6 +8,7 @@
 
 import { useState } from "react";
 import Icon from "./Icon.jsx";
+import { fmtTime } from "../time.js";
 
 // The 4 kitchen statuses (used for the filter tabs on the orders board)
 export const STEPS = [
@@ -33,7 +34,7 @@ function reached(order) {
   return byStatus[order.status] ?? 0;
 }
 
-const clock = (d) => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const clock = fmtTime;
 
 export default function OrderTracker({ order }) {
   const [open, setOpen] = useState(false);
