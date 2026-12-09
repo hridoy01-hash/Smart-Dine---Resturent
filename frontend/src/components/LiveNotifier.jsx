@@ -45,37 +45,77 @@ function messageFor(role, e, myId) {
   return null;
 }
 
-// ---------- sound (Web Audio, no files) ----------
+// ---------- sound (Web Audio, no files) + vibration ----------
+// Phone speakers are small: they hardly play low notes, so the chimes use high, bell-like
+// notes (a pure tone + a softer overtone) and go through a compressor so they are loud but not harsh.
 
 let audio = null;
+let master = null;
+
 function unlockAudio() {
   try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === "suspended") audio.resume();
+    if (!audio) {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = audio.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.knee.value = 12;
+      comp.ratio.value = 6;
+      comp.attack.value = 0.002;
+      comp.release.value = 0.2;
+      master = audio.createGain();
+      master.gain.value = 1;
+      master.connect(comp).connect(audio.destination);
+    }
+    if (audio.state !== "running") audio.resume();
+    // iPhone: playing a tiny silent sound inside the tap fully unlocks audio
+    const buf = audio.createBuffer(1, 1, 22050);
+    const src = audio.createBufferSource();
+    src.buffer = buf;
+    src.connect(audio.destination);
+    src.start(0);
   } catch { /* no sound on this browser */ }
 }
 
+// [frequency, start time (s), length (s)]
 const CHIMES = {
-  new: [[880, 0], [1320, 0.16]],
-  soft: [[660, 0], [880, 0.14]],
-  warn: [[520, 0], [390, 0.18]],
+  new: [[1047, 0, 0.5], [1319, 0.14, 0.5], [1568, 0.28, 0.8]],  // rising 3 notes: something new
+  soft: [[1319, 0, 0.45], [1760, 0.15, 0.7]],                     // friendly 2 notes: an update
+  warn: [[988, 0, 0.4], [740, 0.2, 0.4], [988, 0.45, 0.4], [740, 0.65, 0.6]], // attention
 };
 
-function chime(kind) {
-  if (!audio || audio.state !== "running" || !CHIMES[kind]) return;
-  const now = audio.currentTime;
-  for (const [freq, at] of CHIMES[kind]) {
+// vibration pattern for each sound (ms on, ms off, ...) — Android phones
+const BUZZ = {
+  new: [180, 90, 180, 90, 260],
+  soft: [160, 80, 160],
+  warn: [350, 150, 350, 150, 350],
+};
+
+function bell(freq, start, length) {
+  for (const [mult, level, type] of [[1, 0.9, "sine"], [2, 0.25, "triangle"], [3, 0.08, "sine"]]) {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, now + at);
-    gain.gain.exponentialRampToValueAtTime(0.25, now + at + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.35);
-    osc.connect(gain).connect(audio.destination);
-    osc.start(now + at);
-    osc.stop(now + at + 0.4);
+    osc.type = type;
+    osc.frequency.value = freq * mult;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(level, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+    osc.connect(gain).connect(master);
+    osc.start(start);
+    osc.stop(start + length + 0.05);
   }
+}
+
+function chime(kind) {
+  if (!audio || !CHIMES[kind]) return;
+  if (audio.state !== "running") audio.resume().catch(() => {});
+  const now = audio.currentTime + 0.02;
+  for (const [freq, at, length] of CHIMES[kind]) bell(freq, now + at, length);
+}
+
+function buzz(kind) {
+  try {
+    if (navigator.vibrate && BUZZ[kind]) navigator.vibrate(BUZZ[kind]);
+  } catch { /* vibration not allowed here */ }
 }
 
 // ---------- component ----------
@@ -93,8 +133,9 @@ export default function LiveNotifier({ role, onOpen }) {
   // browsers only allow sound after the person has clicked / tapped once
   useEffect(() => {
     const unlock = () => unlockAudio();
-    window.addEventListener("pointerdown", unlock, { once: true });
-    window.addEventListener("keydown", unlock, { once: true });
+    // not "once": a phone can suspend the sound again after sleeping or switching apps
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
     return () => {
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
@@ -120,7 +161,12 @@ export default function LiveNotifier({ role, onOpen }) {
     const id = `${Date.now()}-${Math.random()}`;
     setToasts((list) => [...list, { ...msg, id }].slice(-MAX_TOASTS));
     setTimeout(() => dismiss(id), SHOW_MS);
-    if (msg.sound) chime(msg.sound);
+    // customers: every notification makes a sound and vibrates the phone
+    const sound = msg.sound || (role === "customer" ? "soft" : null);
+    if (sound) {
+      chime(sound);
+      buzz(sound);
+    }
 
     if (document.visibilityState !== "visible") {
       if (!unseen.current) baseTitle.current = document.title.replace(/^\(\d+\)\s*/, "");
