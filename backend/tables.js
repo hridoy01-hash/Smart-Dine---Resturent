@@ -20,6 +20,7 @@ const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const { Table, Order } = require("./models");
 const { requireLogin, requireAdmin } = require("./middleware");
+const { orderChanged, tablesChanged } = require("./realtime");
 
 const SESSION_HOURS = Number(process.env.TABLE_SESSION_HOURS) || 4;
 const sessionSecret = () => `${process.env.JWT_SECRET}:table-session`;
@@ -250,6 +251,7 @@ function registerTableRoutes(app, safe) {
     if (await Table.exists({ number })) return res.status(400).json({ error: `Table ${number} already exists` });
     const label = String(req.body.label || "").trim().slice(0, 40);
     const table = await Table.create({ number, label, ...newQr() });
+    tablesChanged();
     res.status(201).json(await Table.findById(table._id).select(ADMIN_HIDE));
   }));
 
@@ -271,6 +273,7 @@ function registerTableRoutes(app, safe) {
       table.active = Boolean(req.body.active);
     }
     await table.save();
+    tablesChanged(table.bookedBy);
     res.json(await Table.findById(table._id).select(ADMIN_HIDE));
   }));
 
@@ -282,14 +285,16 @@ function registerTableRoutes(app, safe) {
       { new: true }
     ).select(ADMIN_HIDE);
     if (!table) return res.status(404).json({ error: "Table not found" });
+    tablesChanged(table.bookedBy); // old sessions stop working: the seated customer re-checks
     res.json(table);
   }));
 
   // Make a booked table free again (open orders are NOT changed)
   app.post("/api/admin/tables/:id/release", requireAdmin, safe(async (req, res) => {
-    const table = await Table.findOneAndUpdate({ _id: req.params.id, bookedBy: { $ne: null } }, releaseUpdate, { new: true }).select(ADMIN_HIDE);
-    if (!table) return res.status(400).json({ error: "This table is not booked" });
-    res.json(table);
+    const before = await Table.findOneAndUpdate({ _id: req.params.id, bookedBy: { $ne: null } }, releaseUpdate).select("bookedBy");
+    if (!before) return res.status(400).json({ error: "This table is not booked" });
+    tablesChanged(before.bookedBy); // the customer's visit ends on their phone right away
+    res.json(await Table.findById(before._id).select(ADMIN_HIDE));
   }));
 
   app.delete("/api/admin/tables/:id", requireAdmin, safe(async (req, res) => {
@@ -298,6 +303,7 @@ function registerTableRoutes(app, safe) {
       const exists = await Table.exists({ _id: req.params.id });
       return res.status(exists ? 400 : 404).json({ error: exists ? "Release this table before removing it" : "Table not found" });
     }
+    tablesChanged();
     res.json({ message: `Table ${table.number} removed` });
   }));
 
@@ -329,6 +335,8 @@ function registerTableRoutes(app, safe) {
         }
       }
     }
+    orderChanged(order, "completed");
+    tablesChanged(released ? order.user : null);
     res.json({ order, released, stillOpen });
   }));
 }

@@ -8,6 +8,7 @@ import Avatar from "./Avatar.jsx";
 import Icon from "./Icon.jsx";
 import { useCart, useTableSession, useTableSessionWatch } from "../store.js";
 import { useSettings } from "../settings.js";
+import LiveNotifier from "./LiveNotifier.jsx";
 
 const LINKS = [
   { to: "/", label: "Menu", icon: "menu", end: true },
@@ -90,6 +91,8 @@ export default function Header() {
   }
 
   return (
+    <>
+    <LiveNotifier role="customer" />
     <header className={`c-header ${scrolled ? "scrolled" : ""} ${menuOpen ? "open" : ""}`}>
       <div className="c-header-inner">
         <Link to="/" className="c-brand">
@@ -160,5 +163,6 @@ export default function Header() {
       </div>
       {menuOpen && <div className="c-sheet-backdrop" onClick={() => setMenuOpen(false)} />}
     </header>
+    </>
   );
 }

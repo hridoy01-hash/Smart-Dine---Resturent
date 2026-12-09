@@ -1,10 +1,11 @@
 // Admin › Tables & QR codes
 // Every table with its status (available / booked / disabled), who booked it and their open orders,
 // its QR code (view, download, print, regenerate), and add / edit / enable / disable / remove / release.
-// Refreshes every 10 seconds so bookings show up live.
+// Bookings show up live (Socket.IO "tables:changed" / "order:changed").
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
+import { useLiveRefresh } from "../socket.js";
 import Icon from "./Icon.jsx";
 import { TableSkeleton } from "./Skeleton.jsx";
 import { useConfirm } from "./ConfirmDialog.jsx";
@@ -40,13 +41,11 @@ export default function AdminTables() {
   const confirm = useConfirm();
   const closeQr = useCallback(() => setQrFor(null), []); // stable, so the pop-up keeps focus during refreshes
 
-  const load = useCallback(() => api("/admin/tables").then(setTables).catch((e) => setError(e.message)), []);
+  const [loadError, setLoadError] = useState("");
+  const load = useCallback(() => api("/admin/tables").then((t) => { setTables(t); setLoadError(""); }).catch((e) => setLoadError(e.message)), []);
 
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 10000);
-    return () => clearInterval(t);
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
+  useLiveRefresh(load, ["tables:changed", "order:changed"]);
 
   async function run(id, fn, okText) {
     setError("");
@@ -146,6 +145,13 @@ export default function AdminTables() {
       )}
 
       {error && <p className="error" role="alert">{error}</p>}
+      {loadError && !tables && (
+        <div className="error load-error">
+          <span>{loadError}</span>
+          <button className="btn small" onClick={load}>Try again</button>
+        </div>
+      )}
+      {loadError && tables && <p className="stale-note" role="status"><Icon name="alert" size={14} /> Connection problem. Showing the last update, retrying…</p>}
       {message && <p className="ok" role="status">{message}</p>}
 
       <form className="panel table-add" onSubmit={addTable}>
@@ -162,7 +168,7 @@ export default function AdminTables() {
         <p className="muted small-note">A secret QR code is made automatically for every new table.</p>
       </form>
 
-      {tables === null && !error && <TableSkeleton rows={4} />}
+      {tables === null && !error && !loadError && <TableSkeleton rows={4} />}
       {tables && list.length === 0 && <div className="empty-box"><p>No tables yet. Add your first table above.</p></div>}
 
       <div className="tables-grid">

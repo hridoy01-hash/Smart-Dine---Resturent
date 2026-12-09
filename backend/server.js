@@ -12,6 +12,8 @@ const { User, Menu, Category, Settings, Coupon, Order, STATUSES, AVAILABILITY } 
 const { requireLogin, requireAdmin, requireStaff } = require("./middleware");
 const mongoose = require("mongoose");
 const { registerTableRoutes, tableFromSession, bookTable, undoBooking } = require("./tables");
+const http = require("http");
+const { initRealtime, orderChanged, tablesChanged, ordersReset, disconnectStaff } = require("./realtime");
 
 const app = express();
 app.set("trust proxy", 1); // behind Render's proxy: req.ip is the real visitor (used by rate limiting)
@@ -335,6 +337,8 @@ app.post("/api/orders", requireLogin, safe(async (req, res) => {
     if (booking.newlyBooked) await undoBooking(table, req.user.id, booking.bookedAt);
     throw err;
   }
+  orderChanged(order, "placed");
+  tablesChanged();
   res.status(201).json(order);
 }));
 
@@ -357,7 +361,11 @@ app.put("/api/orders/:id/cancel", requireLogin, safe(async (req, res) => {
     { status: "cancelled", cancelledBy: "customer", cancelledAt: new Date() },
     { new: true }
   );
-  if (order) return res.json(order);
+  if (order) {
+    orderChanged(order, "cancelled");
+    tablesChanged();
+    return res.json(order);
+  }
 
   // It did not work. Find out why, so we can tell the customer.
   const existing = await Order.findOne({ _id: req.params.id, user: req.user.id });
@@ -379,7 +387,10 @@ app.put("/api/orders/:id/rating", requireLogin, safe(async (req, res) => {
     { rating, feedback, ratedAt: new Date() },
     { new: true }
   );
-  if (order) return res.json(order);
+  if (order) {
+    orderChanged(order, "rated");
+    return res.json(order);
+  }
 
   const existing = await Order.findOne({ _id: req.params.id, user: req.user.id });
   if (!existing) return res.status(404).json({ error: "Order not found" });
@@ -445,12 +456,14 @@ app.put("/api/admin/orders/:id/assign", requireAdmin, safe(async (req, res) => {
   const staff = await User.findOne({ _id: staffId, role: "staff" }).select("name");
   if (!staff) return res.status(404).json({ error: "That staff member no longer exists" });
 
+  const before = await Order.findById(req.params.id).select("assignedTo");
   const order = await withPeople(Order.findOneAndUpdate(
     { _id: req.params.id, status: { $nin: ["served", "cancelled"] } },
     { assignedTo: staff._id, assignedAt: new Date() },
     { new: true }
   ), "admin");
   if (!order) return res.status(400).json({ error: "This order can't be assigned (not found, served or cancelled)" });
+  orderChanged(order, before?.assignedTo ? "reassigned" : "approved", { extraStaff: before?.assignedTo });
   res.json(order);
 }));
 
@@ -473,6 +486,8 @@ app.put("/api/manage/orders/:id/status", requireStaff, safe(async (req, res) => 
     if (!existing.assignedTo) return res.status(400).json({ error: "Assign this order to a staff member first" });
     return res.status(400).json({ error: "This order can't move to that step. It may have been cancelled or already updated." });
   }
+  orderChanged(order, "status");
+  tablesChanged();
   res.json(order);
 }));
 
@@ -487,6 +502,8 @@ app.put("/api/admin/orders/:id/cancel", requireAdmin, safe(async (req, res) => {
   ).populate("user", "name phone").populate("assignedTo", "name phone");
 
   if (!order) return res.status(404).json({ error: "This order can't be cancelled (not found, already cancelled, or already served)" });
+  orderChanged(order, "cancelled");
+  tablesChanged();
   res.json(order);
 }));
 
@@ -529,7 +546,9 @@ app.put("/api/admin/orders/:id/discount", requireAdmin, safe(async (req, res) =>
 
   order.total = money(subtotal - order.discount);
   await order.save();
-  res.json(await order.populate([{ path: "user", select: "name phone" }, { path: "assignedTo", select: "name phone" }]));
+  await order.populate([{ path: "user", select: "name phone" }, { path: "assignedTo", select: "name phone" }]);
+  orderChanged(order, "discount");
+  res.json(order);
 }));
 
 // ------------------------- ADMIN: COUPONS -------------------------
@@ -970,6 +989,8 @@ app.delete("/api/admin/staff/:id", requireAdmin, safe(async (req, res) => {
     { assignedTo: staff._id, status: { $nin: ["served", "cancelled"] } },
     { $unset: { assignedTo: 1, assignedAt: 1 } }
   );
+  disconnectStaff(staff._id);
+  ordersReset();
   res.json({ message: "Staff removed" });
 }));
 
@@ -979,8 +1000,12 @@ registerTableRoutes(app, safe);
 
 // ------------------------- START -------------------------
 
+// Health check: the frontend pings this to wake the server up (Render free plan sleeps)
+app.get("/api/health", (req, res) => res.json({ ok: true }));
+
 connectDB().then(() => {
   const port = process.env.PORT || 5000;
-  // app.listen(port, () => console.log(`Backend running on http://localhost:${port}`));
-  app.listen(port, () => console.log(`Backend running on Render Live Server`));
+  const server = http.createServer(app); // Express + Socket.IO share one port
+  initRealtime(server);
+  server.listen(port, () => console.log(`Backend running on port ${port} (live updates on)`));
 });

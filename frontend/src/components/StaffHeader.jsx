@@ -8,6 +8,7 @@ import Avatar from "./Avatar.jsx";
 import Icon from "./Icon.jsx";
 import { BrandMark } from "./Header.jsx";
 import { useSettings } from "../settings.js";
+import { useLiveStatus } from "../socket.js";
 
 function Clock() {
   const [now, setNow] = useState(new Date());
@@ -29,6 +30,7 @@ export default function StaffHeader() {
   const { businessName } = useSettings();
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const live = useLiveStatus();
 
   async function handleLogout() {
     const ok = await confirm({
@@ -56,7 +58,9 @@ export default function StaffHeader() {
         </div>
 
         <div className="s-center">
-          <span className="live-pill"><i className="live-dot" /> Live orders</span>
+          <span className={`live-pill${live ? "" : " offline"}`} title={live ? "New orders appear instantly" : "Reconnecting to the server…"}>
+            <i className="live-dot" /> {live ? "Live orders" : "Reconnecting…"}
+          </span>
           <Clock />
         </div>
 

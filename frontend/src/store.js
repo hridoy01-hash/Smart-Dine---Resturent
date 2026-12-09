@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getUser } from "./auth.js";
 import { api } from "./api.js";
+import { useLiveRefresh } from "./socket.js";
 
 const EVENT = "customer-store-updated";
 
@@ -126,46 +127,34 @@ export function useTableNote() {
 // Server answers that mean "this table session is over: scan the table's QR code again"
 export const SESSION_ENDED = ["NO_TABLE", "TABLE_EXPIRED", "TABLE_INVALID", "TABLE_RELEASED"];
 
-// Keeps the table session in step with the server, on every customer page (used by the header):
-// checks every 10 seconds and when the customer comes back to the tab. When the admin completes
-// the order or releases the table, the session ends here and the customer must scan again.
+// Keeps the table session in step with the server, on every customer page (used by the header).
+// The server tells us live (Socket.IO) when the admin completes the order, releases the table or
+// changes its QR code; then the session ends here and the customer must scan again.
+// (Also re-checked now and then and when the customer comes back to the tab, in case an event was missed.)
 export function useTableSessionWatch() {
   const [session, setSession] = useTableSession();
   const [, setNote] = useTableNote();
   const token = session?.token;
 
-  useEffect(() => {
-    if (!token) return;
-    let alive = true;
+  const check = useCallback(() => {
     const same = (s) => s && s.token === token;
-
-    const check = () =>
-      api("/tables/current", "GET", undefined, { "X-Table-Session": token })
-        .then((res) => {
-          if (alive) setSession((s) => (same(s) ? { ...s, number: res.table.number, label: res.table.label, status: res.table.status } : s));
-        })
-        .catch((err) => {
-          if (!alive) return;
-          if (SESSION_ENDED.includes(err.code)) {
-            setSession((s) => (same(s) ? null : s));
-            setNote(err.message);
-          } else if (err.code === "TABLE_DISABLED") {
-            setSession((s) => (same(s) ? { ...s, status: "disabled" } : s));
-          }
-        });
-
-    check();
-    const timer = setInterval(check, 10000);
-    const onBack = () => document.visibilityState === "visible" && check();
-    document.addEventListener("visibilitychange", onBack);
-    window.addEventListener("focus", onBack);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onBack);
-      window.removeEventListener("focus", onBack);
-    };
+    return api("/tables/current", "GET", undefined, { "X-Table-Session": token })
+      .then((res) => {
+        setSession((s) => (same(s) ? { ...s, number: res.table.number, label: res.table.label, status: res.table.status } : s));
+      })
+      .catch((err) => {
+        if (SESSION_ENDED.includes(err.code)) {
+          setSession((s) => (same(s) ? null : s));
+          setNote(err.message);
+        } else if (err.code === "TABLE_DISABLED") {
+          setSession((s) => (same(s) ? { ...s, status: "disabled" } : s));
+        }
+        // a network problem: keep the session, the next check will tell
+      });
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (token) check(); }, [token, check]);
+  useLiveRefresh(token ? check : null, ["table:changed"], { liveEvery: 60000, offlineEvery: 20000 });
 }
 
 // Headers for calls that need the verified table (placing an order)

@@ -19,6 +19,7 @@ import Pagination, { usePerPage, toPage } from "./Pagination.jsx";
 import { OrdersSkeleton } from "./Skeleton.jsx";
 import { useConfirm } from "./ConfirmDialog.jsx";
 import { api } from "../api.js";
+import { useLiveRefresh } from "../socket.js";
 import Icon from "./Icon.jsx";
 import InvoiceModal from "./InvoiceModal.jsx";
 
@@ -96,7 +97,8 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePerPage(storageKey, 10);
-  const [error, setError] = useState("");
+  const [error, setError] = useState("");         // a button (assign, cancel ...) failed
+  const [loadError, setLoadError] = useState(""); // loading the list failed (cleared by the next good load)
   const [busyId, setBusyId] = useState(null);
   const [invoice, setInvoice] = useState(null); // order whose invoice is open
   const [staff, setStaff] = useState(null);     // staff list (admin only), for assigning
@@ -118,18 +120,16 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
             for (const o of raw) res.counts[o.status] = (res.counts[o.status] || 0) + 1;
           }
           setData(res);
+          setLoadError("");
           if (res.page !== page) setPage(res.page); // the page we were on no longer exists
         })
-        .catch((e) => setError(e.message));
+        .catch((e) => id === latest.current && setLoadError(e.message));
     },
     [page, perPage, filter]
   );
 
-  useEffect(() => {
-    load();
-    const timer = setInterval(load, 5000); // new orders appear by themselves
-    return () => clearInterval(timer);
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
+  useLiveRefresh(load, ["order:changed"]); // new orders and changes appear by themselves (live)
 
   useEffect(() => {
     if (canAssign) api("/admin/staff").then(setStaff).catch(() => setStaff([]));
@@ -217,6 +217,13 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
     <>
       {showTitle && <h1 className="page-title">Orders</h1>}
       {error && <p className="error">{error}</p>}
+      {loadError && !data && (
+        <div className="error load-error">
+          <span>{loadError}</span>
+          <button className="btn small" onClick={load}>Try again</button>
+        </div>
+      )}
+      {loadError && data && <p className="stale-note" role="status"><Icon name="alert" size={14} /> Connection problem. Showing the last update, retrying…</p>}
       {notice && <p className="ok" role="status">{notice}</p>}
 
       <div className="tabs" role="tablist">
@@ -233,7 +240,7 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
         ))}
       </div>
 
-      {data === null && <OrdersSkeleton count={Math.min(perPage, 6)} grid />}
+      {data === null && !loadError && <OrdersSkeleton count={Math.min(perPage, 6)} grid />}
 
       {data && orders.length === 0 && (
         <div className="empty-box">

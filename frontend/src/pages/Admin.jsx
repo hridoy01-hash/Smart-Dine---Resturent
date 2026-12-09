@@ -22,6 +22,8 @@ import AdminTables from "../components/AdminTables.jsx";
 import { useSettings } from "../settings.js";
 import { useConfirm } from "../components/ConfirmDialog.jsx";
 import { logout, useUser } from "../auth.js";
+import LiveNotifier from "../components/LiveNotifier.jsx";
+import { useLiveStatus } from "../socket.js";
 
 const SECTIONS = [
   { key: "orders", label: "Orders", icon: "orders", group: "Operations", sub: "Every table’s order, live" },
@@ -49,6 +51,7 @@ export default function Admin() {
   const confirm = useConfirm();
   const user = useUser("admin");
   const { businessName } = useSettings();
+  const live = useLiveStatus();
 
   function open(key) {
     setParams({ tab: key });
@@ -138,6 +141,9 @@ export default function Admin() {
             <h1>{section.label}</h1>
           </div>
           <div className="topbar-right">
+            <span className={`live-pill light${live ? "" : " offline"}`} title={live ? "Orders update live" : "Reconnecting to the server…"}>
+              <i className="live-dot" /> {live ? "Live" : "Reconnecting…"}
+            </span>
             <span className="topbar-date">{today}</span>
             <button className="topbar-avatar" onClick={() => open("profile")} aria-label="Profile settings">
               <Avatar user={user} size={36} />
@@ -145,6 +151,7 @@ export default function Admin() {
           </div>
         </header>
 
+        <LiveNotifier role="admin" onOpen={() => open("orders")} />
         <main className="admin-content" key={section.key}>
           <p className="section-sub muted">{section.sub}</p>
           {section.key === "orders" && <OrdersBoard canCancel canInvoice canAssign canComplete storageKey="adminOrders" showTitle={false} />}

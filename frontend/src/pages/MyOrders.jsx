@@ -14,12 +14,15 @@ import Pagination, { usePerPage, toPage } from "../components/Pagination.jsx";
 import { OrdersSkeleton } from "../components/Skeleton.jsx";
 import { useConfirm } from "../components/ConfirmDialog.jsx";
 import { api } from "../api.js";
+import { useLiveRefresh, useLiveStatus } from "../socket.js";
 
 export default function MyOrders() {
   const [data, setData] = useState(null); // null = still loading
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePerPage("myOrders", 5);
-  const [error, setError] = useState("");
+  const [error, setError] = useState("");         // cancelling failed
+  const [loadError, setLoadError] = useState(""); // loading failed (cleared by the next good load)
+  const live = useLiveStatus();
   const [cancelling, setCancelling] = useState(null);
   const [showToast, setShowToast] = useState(Boolean(useLocation().state?.placed)); // just placed an order?
   const confirm = useConfirm();
@@ -32,16 +35,14 @@ export default function MyOrders() {
         if (id !== latest.current) return; // an older request, ignore it
         const res = toPage(raw, page, perPage);
         setData(res);
+        setLoadError("");
         if (res.page !== page) setPage(res.page);
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => id === latest.current && setLoadError(e.message));
   }, [page, perPage]);
 
-  useEffect(() => {
-    load();
-    const timer = setInterval(load, 5000); // check for updates every 5 seconds
-    return () => clearInterval(timer);      // stop when the page closes
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
+  useLiveRefresh(load, ["order:changed"]); // the kitchen's updates arrive live
 
   // hide the "order placed" message after a few seconds
   useEffect(() => {
@@ -90,7 +91,7 @@ export default function MyOrders() {
         <div className="page-head">
           <div>
             <h1 className="page-title">My orders</h1>
-            {data && data.total > 0 && <p className="muted page-sub">{data.total} order{data.total === 1 ? "" : "s"} so far · updates live</p>}
+            {data && data.total > 0 && <p className="muted page-sub">{data.total} order{data.total === 1 ? "" : "s"} so far · {live ? "updates live" : "reconnecting…"}</p>}
           </div>
         </div>
 
@@ -101,7 +102,14 @@ export default function MyOrders() {
           </div>
         )}
         {error && <p className="error">{error}</p>}
-        {data === null && !error && <OrdersSkeleton count={Math.min(perPage, 3)} />}
+        {loadError && !data && (
+          <div className="error load-error">
+            <span>{loadError}</span>
+            <button className="btn small" onClick={load}>Try again</button>
+          </div>
+        )}
+        {loadError && data && <p className="stale-note" role="status"><Icon name="alert" size={14} /> Connection problem. Showing the last update, retrying…</p>}
+        {data === null && !loadError && <OrdersSkeleton count={Math.min(perPage, 3)} />}
 
         {orders && orders.length === 0 && (
           <div className="empty-box">
