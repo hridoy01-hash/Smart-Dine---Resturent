@@ -1,6 +1,13 @@
-// The order progress bar. Used by the customer AND by the admin / staff.
+// The order progress. Used by the customer AND by the admin / staff.
 //   placed -> confirmed (admin approved) -> preparing -> ready -> served -> completed (paid)
-// Each reached step shows the time it happened (older orders may not have every time).
+//
+// Compact on purpose (it has to look good on a small phone):
+//   - a headline with the step the order is on now and the time it got there
+//   - a rail of 6 icons (green = done, yellow = now, grey = still to come)
+//   - "Timeline" opens the full list with every step's time
+
+import { useState } from "react";
+import Icon from "./Icon.jsx";
 
 // The 4 kitchen statuses (used for the filter tabs on the orders board)
 export const STEPS = [
@@ -11,12 +18,12 @@ export const STEPS = [
 ];
 
 const FULL_STEPS = [
-  { key: "placed", label: "Placed", at: (o) => o.createdAt },
-  { key: "confirmed", label: "Confirmed", at: (o) => o.assignedAt },
-  { key: "preparing", label: "Preparing", at: (o) => o.preparingAt },
-  { key: "ready", label: "Ready", at: (o) => o.readyAt },
-  { key: "served", label: "Served", at: (o) => o.servedAt },
-  { key: "completed", label: "Completed", at: (o) => o.completedAt },
+  { key: "placed", label: "Order placed", icon: "receipt", at: (o) => o.createdAt },
+  { key: "confirmed", label: "Confirmed", icon: "check", at: (o) => o.assignedAt },
+  { key: "preparing", label: "Preparing", icon: "flame", at: (o) => o.preparingAt },
+  { key: "ready", label: "Ready", icon: "bag", at: (o) => o.readyAt },
+  { key: "served", label: "Served", icon: "table", at: (o) => o.servedAt },
+  { key: "completed", label: "Completed", icon: "heart", at: (o) => o.completedAt },
 ];
 
 // How far the order has come (index in FULL_STEPS)
@@ -29,23 +36,61 @@ function reached(order) {
 const clock = (d) => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 export default function OrderTracker({ order }) {
+  const [open, setOpen] = useState(false);
   const r = reached(order);
+  const finished = r >= 4; // served or completed: nothing is "in progress" any more
+  const now = FULL_STEPS[r];
+  const next = FULL_STEPS[r + 1];
+  const nowAt = now.at(order);
+  const pct = (r / (FULL_STEPS.length - 1)) * 100;
 
   return (
-    <ol className="tracker six">
-      {FULL_STEPS.map((step, i) => {
-        // finished steps are green, the step the order is on now is yellow
-        const done = i < r || (i === r && (step.key === "served" || step.key === "completed"));
-        const className = done ? "done" : i === r ? "current" : "";
-        const at = i <= r && step.at(order);
-        return (
-          <li key={step.key} className={className}>
-            <span className="dot">{done ? "✓" : i + 1}</span>
-            <span className="step-label">{step.label}</span>
-            {at && <time className="step-time">{clock(at)}</time>}
-          </li>
-        );
-      })}
-    </ol>
+    <div className={`trk${finished ? " finished" : ""}`}>
+      <div className="trk-head">
+        <div className="trk-now">
+          <small>Step {r + 1} of {FULL_STEPS.length}</small>
+          <strong>{now.label}{nowAt && <time> · {clock(nowAt)}</time>}</strong>
+        </div>
+        {next ? (
+          <span className="trk-next">Next: <b>{next.label}</b></span>
+        ) : (
+          <span className="trk-next done"><Icon name="check" size={13} /> All done</span>
+        )}
+      </div>
+
+      <ol className="trk-rail" style={{ "--trk-fill": `${pct}%` }} aria-label={`Order progress: ${now.label}`}>
+        {FULL_STEPS.map((step, i) => {
+          const done = i < r || (i === r && finished);
+          const state = done ? "done" : i === r ? "current" : "todo";
+          return (
+            <li key={step.key} className={state} title={step.label}>
+              <span className="trk-dot"><Icon name={done ? "check" : step.icon} size={14} /></span>
+              <span className="sr-only">{step.label}{done ? " (done)" : i === r ? " (now)" : ""}</span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <button type="button" className="trk-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? "Hide timeline" : "View timeline"} <span className={`chev${open ? " up" : ""}`} aria-hidden="true">›</span>
+      </button>
+
+      {open && (
+        <ol className="trk-timeline">
+          {FULL_STEPS.map((step, i) => {
+            const done = i < r || (i === r && finished);
+            const state = done ? "done" : i === r ? "current" : "todo";
+            const at = i <= r && step.at(order);
+            return (
+              <li key={step.key} className={state}>
+                <span className="tl-dot" aria-hidden="true" />
+                <span className="tl-label">{step.label}</span>
+                <span className="tl-time">{at ? clock(at) : state === "current" ? "Now" : i <= r ? "—" : "Pending"}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
   );
 }

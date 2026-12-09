@@ -78,30 +78,74 @@ function AssignBox({ order, staff, onAssigned }) {
     );
   }
 
-  return (
-    <form className={current ? "assign-box" : "assign-box new"} onSubmit={save}>
-      {!current && <p className="assign-title"><Icon name="alert" size={16} /> New order · choose staff and the estimated time, then approve</p>}
-      {staff && staff.length === 0 ? (
-        <p className="muted small-note">Add a staff member first (Staff section), then assign this order.</p>
-      ) : (
-        <div className="assign-row">
-          <select value={choice} onChange={(e) => { setChoice(e.target.value); setError(""); }} aria-label="Staff member" disabled={!staff}>
-            <option value="">{staff ? "Choose staff…" : "Loading staff…"}</option>
-            {(staff || []).map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
-          </select>
-          {!current && (
-            <label className="eta-inline" title="Estimated time until the food reaches the table">
-              <Icon name="clock" size={15} />
-              <input type="number" min="1" max="240" step="1" inputMode="numeric" value={eta} onChange={(e) => { setEta(e.target.value); setError(""); }} aria-label="Estimated time in minutes" />
-              <span>min</span>
-            </label>
-          )}
-          <button className="btn small" disabled={busy || !choice || choice === current}>
-            {busy ? "Saving…" : current ? "Reassign" : "Approve & assign"}
-          </button>
-          {current && <button type="button" className="btn ghost small" onClick={() => { setOpen(false); setChoice(current); setError(""); }}>Cancel</button>}
+  const noStaff = staff && staff.length === 0;
+  const etaNum = Number(eta) || 0;
+  const bump = (d) => { setEta(String(Math.min(240, Math.max(1, etaNum + d)))); setError(""); };
+
+  // Approve a NEW order: staff + estimated time
+  if (!current) {
+    return (
+      <form className="approve-card" onSubmit={save}>
+        <div className="approve-head">
+          <span className="approve-icon" aria-hidden="true"><Icon name="bag" size={18} /></span>
+          <div>
+            <strong>New order</strong>
+            <small>Choose who handles it and when it will be ready</small>
+          </div>
         </div>
-      )}
+
+        {noStaff ? (
+          <p className="muted small-note">Add a staff member first (Staff section), then approve this order.</p>
+        ) : (
+          <>
+            <label className="approve-field">
+              <span className="approve-label">Assign to</span>
+              <span className="select-wrap">
+                <Icon name="user" size={16} />
+                <select value={choice} onChange={(e) => { setChoice(e.target.value); setError(""); }} disabled={!staff}>
+                  <option value="">{staff ? "Choose staff…" : "Loading staff…"}</option>
+                  {(staff || []).map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
+                </select>
+              </span>
+            </label>
+
+            <div className="approve-field">
+              <span className="approve-label" id={`eta-l-${order._id}`}>Ready in</span>
+              <div className="eta-picker">
+                <div className="eta-quick" role="group" aria-labelledby={`eta-l-${order._id}`}>
+                  {[10, 15, 20, 30].map((m) => (
+                    <button type="button" key={m} className={etaNum === m ? "active" : ""} aria-pressed={etaNum === m} onClick={() => { setEta(String(m)); setError(""); }}>{m}</button>
+                  ))}
+                </div>
+                <div className="stepper">
+                  <button type="button" onClick={() => bump(-1)} aria-label="One minute less">−</button>
+                  <input type="number" min="1" max="240" step="1" inputMode="numeric" value={eta} onChange={(e) => { setEta(e.target.value); setError(""); }} aria-label="Estimated minutes" />
+                  <button type="button" onClick={() => bump(1)} aria-label="One minute more">+</button>
+                </div>
+              </div>
+            </div>
+
+            <button className="btn block approve-btn" disabled={busy || !choice}>
+              {busy ? "Approving…" : <><Icon name="check" size={16} /> Approve{etaNum ? ` · ready in ${etaNum} min` : ""}</>}
+            </button>
+          </>
+        )}
+        {error && <p className="error small-note" role="alert">{error}</p>}
+      </form>
+    );
+  }
+
+  // Move an approved order to another staff member
+  return (
+    <form className="assign-box" onSubmit={save}>
+      <div className="assign-row">
+        <select value={choice} onChange={(e) => { setChoice(e.target.value); setError(""); }} aria-label="Staff member" disabled={!staff}>
+          <option value="">{staff ? "Choose staff…" : "Loading staff…"}</option>
+          {(staff || []).map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
+        </select>
+        <button className="btn small" disabled={busy || !choice || choice === current}>{busy ? "Saving…" : "Reassign"}</button>
+        <button type="button" className="btn ghost small" onClick={() => { setOpen(false); setChoice(current); setError(""); }}>Cancel</button>
+      </div>
       {error && <p className="error small-note" role="alert">{error}</p>}
     </form>
   );
