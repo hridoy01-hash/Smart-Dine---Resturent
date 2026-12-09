@@ -55,7 +55,7 @@ const idOf = (v) => (v && v._id ? String(v._id) : v ? String(v) : null);
 
 // Tell everyone who can see this order that it changed.
 // extraStaff = a staff member who should also reload (e.g. the order was taken away from them).
-function orderChanged(order, kind, { extraStaff } = {}) {
+function orderChanged(order, kind, { extraStaff, by } = {}) {
   if (!io || !order) return;
   const userId = idOf(order.user);
   const staffId = idOf(order.assignedTo);
@@ -67,6 +67,8 @@ function orderChanged(order, kind, { extraStaff } = {}) {
     staffId,
     staffName: order.assignedTo?.name,
     cancelledBy: order.cancelledBy,
+    etaAt: order.etaAt,
+    by,
   };
   const rooms = ["admins"];
   if (userId) rooms.push(`user:${userId}`);

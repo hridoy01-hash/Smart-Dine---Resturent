@@ -120,6 +120,18 @@ const orderSchema = new mongoose.Schema(
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     assignedAt: Date,
 
+    // Estimated time: set by the admin when approving, changed any time by the admin or the staff member.
+    // etaAt = when the food should reach the table; etaMinutes = the last estimate given (minutes from etaSetAt).
+    etaMinutes: Number,
+    etaAt: Date,
+    etaSetAt: Date,
+    etaBy: { type: String, enum: ["admin", "staff"] },
+
+    // when each step happened (older orders don't have them)
+    preparingAt: Date,
+    readyAt: Date,
+    servedAt: Date,
+
     // the verified table (from the customer's QR table session) and when the admin completed the order
     table: { type: mongoose.Schema.Types.ObjectId, ref: "Table" },
     completedAt: { type: Date, default: null },

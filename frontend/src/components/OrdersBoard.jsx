@@ -13,6 +13,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import OrderTracker, { STEPS } from "./OrderTracker.jsx";
+import { OrderTiming, EtaEditor } from "./OrderTiming.jsx";
 import Stars from "./Stars.jsx";
 import FoodPhoto from "./FoodPhoto.jsx";
 import Pagination, { usePerPage, toPage } from "./Pagination.jsx";
@@ -41,6 +42,7 @@ function AssignBox({ order, staff, onAssigned }) {
   const current = order.assignedTo?._id || "";
   const [open, setOpen] = useState(!current);
   const [choice, setChoice] = useState(current);
+  const [eta, setEta] = useState("15"); // estimated minutes, asked when approving
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -52,7 +54,13 @@ function AssignBox({ order, staff, onAssigned }) {
     setBusy(true);
     setError("");
     try {
-      onAssigned(await api(`/admin/orders/${order._id}/assign`, "PUT", { staffId: choice }));
+      const body = { staffId: choice };
+      if (!current) {
+        const n = Number(eta);
+        if (!Number.isInteger(n) || n < 1 || n > 240) { setBusy(false); return setError("Estimated time: whole minutes from 1 to 240"); }
+        body.etaMinutes = n;
+      }
+      onAssigned(await api(`/admin/orders/${order._id}/assign`, "PUT", body));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -72,7 +80,7 @@ function AssignBox({ order, staff, onAssigned }) {
 
   return (
     <form className={current ? "assign-box" : "assign-box new"} onSubmit={save}>
-      {!current && <p className="assign-title"><Icon name="alert" size={16} /> New order · approve it and choose Staff</p>}
+      {!current && <p className="assign-title"><Icon name="alert" size={16} /> New order · choose staff and the estimated time, then approve</p>}
       {staff && staff.length === 0 ? (
         <p className="muted small-note">Add a staff member first (Staff section), then assign this order.</p>
       ) : (
@@ -81,6 +89,13 @@ function AssignBox({ order, staff, onAssigned }) {
             <option value="">{staff ? "Choose staff…" : "Loading staff…"}</option>
             {(staff || []).map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
           </select>
+          {!current && (
+            <label className="eta-inline" title="Estimated time until the food reaches the table">
+              <Icon name="clock" size={15} />
+              <input type="number" min="1" max="240" step="1" inputMode="numeric" value={eta} onChange={(e) => { setEta(e.target.value); setError(""); }} aria-label="Estimated time in minutes" />
+              <span>min</span>
+            </label>
+          )}
           <button className="btn small" disabled={busy || !choice || choice === current}>
             {busy ? "Saving…" : current ? "Reassign" : "Approve & assign"}
           </button>
@@ -313,7 +328,9 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
                   <p className="cancelled-note">Cancelled{order.cancelledBy ? ` by ${order.cancelledBy}` : ""}</p>
                 ) : (
                   <>
-                    <OrderTracker status={order.status} />
+                    <OrderTracker order={order} />
+                    <OrderTiming order={order} viewer="staff" />
+                    <EtaEditor order={order} onSaved={replaceOrder} />
                     <div className="card-actions">
                       {waiting ? (
                         <p className="waiting-note">Waiting for approval</p>

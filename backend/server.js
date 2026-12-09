@@ -347,7 +347,7 @@ app.post("/api/orders", requireLogin, safe(async (req, res) => {
 app.get("/api/orders/mine", requireLogin, safe(async (req, res) => {
   const filter = { user: req.user.id };
   const pg = readPage(req.query);
-  const build = (q) => q.select("-assignedTo").sort({ createdAt: -1 }); // customers don't need the staff member
+  const build = (q) => q.populate("assignedTo", "name").sort({ createdAt: -1 }); // customers see only the staff member's name
   if (!pg) return res.json(await build(Order.find(filter)));
   res.json(await paged(Order, filter, pg, build));
 }));
@@ -417,6 +417,21 @@ function ordersScope(user) {
 // A new order the admin hasn't approved (assigned) yet
 const NEEDS_APPROVAL = { status: "placed", assignedTo: null };
 
+// Estimated time: whole minutes, 1 to 240. Returns { minutes } or { error }.
+function etaMinutesFrom(value) {
+  const minutes = Number(value);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
+    return { error: "Estimated time: enter whole minutes from 1 to 240" };
+  }
+  return { minutes };
+}
+
+// The fields to save for a new estimate made right now
+function etaUpdate(minutes, by) {
+  const now = new Date();
+  return { etaMinutes: minutes, etaSetAt: now, etaAt: new Date(now.getTime() + minutes * 60000), etaBy: by };
+}
+
 // Fill in who ordered and (for the admin) which staff member has it
 function withPeople(q, role) {
   const view = viewFor(role);
@@ -456,10 +471,20 @@ app.put("/api/admin/orders/:id/assign", requireAdmin, safe(async (req, res) => {
   const staff = await User.findOne({ _id: staffId, role: "staff" }).select("name");
   if (!staff) return res.status(404).json({ error: "That staff member no longer exists" });
 
-  const before = await Order.findById(req.params.id).select("assignedTo");
+  // optional estimated time in minutes (asked for when approving a new order)
+  let eta = null;
+  if (req.body.etaMinutes !== undefined && req.body.etaMinutes !== "" && req.body.etaMinutes !== null) {
+    eta = etaMinutesFrom(req.body.etaMinutes);
+    if (eta.error) return res.status(400).json({ error: eta.error });
+  }
+
+  const before = await Order.findById(req.params.id).select("assignedTo assignedAt");
+  const update = { assignedTo: staff._id };
+  if (!before?.assignedAt) update.assignedAt = new Date(); // keep the first approval time
+  if (eta) Object.assign(update, etaUpdate(eta.minutes, "admin"));
   const order = await withPeople(Order.findOneAndUpdate(
     { _id: req.params.id, status: { $nin: ["served", "cancelled"] } },
-    { assignedTo: staff._id, assignedAt: new Date() },
+    update,
     { new: true }
   ), "admin");
   if (!order) return res.status(400).json({ error: "This order can't be assigned (not found, served or cancelled)" });
@@ -478,7 +503,7 @@ app.put("/api/manage/orders/:id/status", requireStaff, safe(async (req, res) => 
   const filter = { _id: req.params.id, status: STATUSES[index - 1], ...ordersScope(req.user) };
   if (!filter.assignedTo) filter.assignedTo = { $ne: null };
 
-  const order = await withPeople(Order.findOneAndUpdate(filter, { status: req.body.status }, { new: true }), req.user.role);
+  const order = await withPeople(Order.findOneAndUpdate(filter, { status: req.body.status, [`${req.body.status}At`]: new Date() }, { new: true }), req.user.role);
 
   if (!order) {
     const existing = await Order.findOne({ _id: req.params.id, ...ordersScope(req.user) }).select("assignedTo");
@@ -488,6 +513,28 @@ app.put("/api/manage/orders/:id/status", requireStaff, safe(async (req, res) => 
   }
   orderChanged(order, "status");
   tablesChanged();
+  res.json(order);
+}));
+
+// Change the estimated time: the admin (any order) or the staff member it is assigned to.
+// body: { minutes } = the food should reach the table this many minutes from now.
+// Only while the order is approved and not served or cancelled yet.
+app.put("/api/manage/orders/:id/eta", requireStaff, safe(async (req, res) => {
+  const eta = etaMinutesFrom(req.body.minutes);
+  if (eta.error) return res.status(400).json({ error: eta.error });
+
+  const filter = { _id: req.params.id, status: { $nin: ["served", "cancelled"] }, ...ordersScope(req.user) };
+  if (!filter.assignedTo) filter.assignedTo = { $ne: null };
+  const by = req.user.role === "admin" ? "admin" : "staff";
+  const order = await withPeople(Order.findOneAndUpdate(filter, etaUpdate(eta.minutes, by), { new: true }), req.user.role);
+
+  if (!order) {
+    const existing = await Order.findOne({ _id: req.params.id, ...ordersScope(req.user) }).select("assignedTo status");
+    if (!existing) return res.status(404).json({ error: "This order is no longer assigned to you" });
+    if (!existing.assignedTo) return res.status(400).json({ error: "Approve this order first" });
+    return res.status(400).json({ error: "This order is already served or cancelled" });
+  }
+  orderChanged(order, "eta", { by });
   res.json(order);
 }));
 

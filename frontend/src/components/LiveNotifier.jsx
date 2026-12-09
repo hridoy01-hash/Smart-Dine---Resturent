@@ -12,6 +12,8 @@ import Icon from "./Icon.jsx";
 
 // ---------- what each person is told ----------
 
+const at = (d) => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
 function messageFor(role, e, myId) {
   const t = `Table ${e.table_no}`;
   if (role === "admin") {
@@ -27,10 +29,12 @@ function messageFor(role, e, myId) {
     if ((e.kind === "approved" || e.kind === "reassigned") && mine) return { title: `New order · ${t}`, text: "Assigned to you", sound: "new", icon: "bag" };
     if (e.kind === "reassigned" && !mine) return { title: `${t}'s order moved to another staff member`, icon: "user" };
     if (e.kind === "cancelled") return { title: `${t}'s order was cancelled`, text: "Stop preparing it", sound: "warn", icon: "alert", tone: "warn" };
+    if (e.kind === "eta" && e.by === "admin" && mine && e.etaAt) return { title: `${t}: estimated time changed`, text: `The admin set it to ${at(e.etaAt)}`, icon: "clock" };
     return null;
   }
   // customer
-  if (e.kind === "approved") return { title: "Order confirmed", text: "The restaurant accepted your order", icon: "check", sound: "soft" };
+  if (e.kind === "approved") return { title: "Order confirmed", text: e.etaAt ? `Expected at your table around ${at(e.etaAt)}` : "The restaurant accepted your order", icon: "check", sound: "soft" };
+  if (e.kind === "eta" && e.etaAt) return { title: "Estimated time updated", text: `Your food should arrive around ${at(e.etaAt)}`, icon: "clock" };
   if (e.kind === "status" && e.status === "preparing") return { title: "Your food is being cooked 🍳", icon: "flame" };
   if (e.kind === "status" && e.status === "ready") return { title: "Your order is ready! 🛎️", text: "It is coming to your table", sound: "new", icon: "check" };
   if (e.kind === "status" && e.status === "served") return { title: "Enjoy your meal! 😋", text: "Tell us how it was on My Orders", icon: "heart" };

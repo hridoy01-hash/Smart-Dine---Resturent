@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Header from "../components/Header.jsx";
 import OrderTracker from "../components/OrderTracker.jsx";
+import { OrderTiming } from "../components/OrderTiming.jsx";
 import RateOrder from "../components/RateOrder.jsx";
 import Stars from "../components/Stars.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
@@ -140,7 +141,8 @@ export default function MyOrders() {
               ) : (
                 <>
                   <StatusBanner key={order.status + Boolean(order.assignedAt)} status={order.status} approved={Boolean(order.assignedAt)} />
-                  <OrderTracker status={order.status} />
+                  <OrderTracker order={order} />
+                  <OrderTiming order={order} viewer="customer" showStaff />
                 </>
               )}
 
