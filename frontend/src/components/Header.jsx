@@ -9,6 +9,7 @@ import Icon from "./Icon.jsx";
 import { useCart, useTableSession, useTableSessionWatch } from "../store.js";
 import { useSettings } from "../settings.js";
 import LiveNotifier from "./LiveNotifier.jsx";
+import { QrScannerHost, openQrScanner } from "./QrScanner.jsx";
 
 const LINKS = [
   { to: "/", label: "Menu", icon: "menu", end: true },
@@ -93,6 +94,7 @@ export default function Header() {
   return (
     <>
     <LiveNotifier role="customer" />
+    <QrScannerHost />
     <header className={`c-header ${scrolled ? "scrolled" : ""} ${menuOpen ? "open" : ""}`}>
       <div className="c-header-inner">
         <Link to="/" className="c-brand">
@@ -114,8 +116,8 @@ export default function Header() {
               <Icon name="lock" size={16} /> Table {tableSession.number}
             </button>
           ) : (
-            <button className="c-table missing" onClick={goToCart} title="Scan the QR code on your table to order">
-              <Icon name="table" size={17} /> <span className="c-table-text">Scan table QR</span>
+            <button className="c-table missing" onClick={openQrScanner} title="Scan the QR code on your table to order">
+              <Icon name="scan" size={17} /> <span className="c-table-text">Scan table QR</span>
             </button>
           )}
           <button className="icon-btn c-cart" onClick={goToCart} aria-label={`Your order, ${cartCount} item${cartCount === 1 ? "" : "s"}`}>

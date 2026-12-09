@@ -818,7 +818,7 @@ input:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 4px
 .cart-sub { display: flex; justify-content: space-between; color: var(--muted); margin-top: 1rem; }
 .cart-total { font-size: 1.15rem; font-weight: 600; margin: .6rem 0 1.25rem; }
 .cart-total strong { font-size: 1.45rem; }
-.cart-place { padding: .95rem; border-radius: 12px; font-size: 1rem; }
+.cart-place { padding: .95rem; border-radius: 12px; font-size: 14px; }
 
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; text-align: left; padding: 2rem 1.5rem; min-height: 0; }
@@ -1378,3 +1378,38 @@ label.check-line input { width: 18px; height: 18px; accent-color: var(--basil); 
 .tag.sale { top: auto; bottom: .6rem; background: var(--danger); color: #fff; }
 .field-hint { display: block; margin-top: .3rem; font-size: .78rem; font-weight: 500; color: var(--muted); }
 .field-hint.bad { color: var(--danger); }
+
+/* ---------- scan the table QR with the phone camera ---------- */
+.scan-cta { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; animation: pulseRing 2s infinite; }
+.table-lock.missing .scan-btn { display: inline-flex; align-items: center; gap: .4rem; margin-top: .55rem; justify-self: start; width: fit-content; }
+.table-lock.missing > div { display: grid; gap: .15rem; }
+
+.qr-scan { position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; background: #0d1117; color: #fff; animation: fadeIn .2s ease; }
+.qr-scan-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: calc(.8rem + env(safe-area-inset-top)) .8rem .8rem 1.1rem; }
+.qr-scan-top > div { display: grid; gap: .1rem; min-width: 0; }
+.qr-scan-top strong { font-size: 1.05rem; }
+.qr-scan-top small { color: #aab3bf; font-size: .82rem; }
+.qr-scan-close { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .14); color: #fff; cursor: pointer; }
+.qr-scan-close:hover { background: rgba(255, 255, 255, .24); }
+
+.qr-scan-view { position: relative; flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; }
+.qr-scan-view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.qr-scan-view video.on { opacity: 1; }
+.qr-scan-frame { position: relative; width: min(68vw, 300px); aspect-ratio: 1; border-radius: 22px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .45); }
+.qr-scan-frame i { position: absolute; width: 38px; height: 38px; border: 4px solid #fff; }
+.qr-scan-frame i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 22px; }
+.qr-scan-frame i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 22px; }
+.qr-scan-frame i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 22px; }
+.qr-scan-frame i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 22px; }
+.qr-scan-line { position: absolute; left: 10%; right: 10%; top: 10%; height: 2px; background: var(--saffron); box-shadow: 0 0 12px var(--saffron); border-radius: 2px; animation: scanLine 2.2s ease-in-out infinite alternate; }
+@keyframes scanLine { to { top: 90%; } }
+.qr-scan-msg { position: absolute; bottom: 1.25rem; left: 1rem; right: 1rem; text-align: center; color: #d5dbe3; font-size: .92rem; }
+.qr-scan-msg.box { position: relative; inset: auto; display: grid; justify-items: center; gap: .75rem; max-width: 340px; padding: 1.5rem; border-radius: 18px; background: rgba(255, 255, 255, .07); line-height: 1.5; }
+
+.qr-scan-bottom { display: grid; gap: .7rem; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
+.qr-scan-bottom .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
+.qr-scan-photo { background: rgba(255, 255, 255, .1); color: #fff; border-color: rgba(255, 255, 255, .2); }
+.qr-scan-hint { margin: 0; text-align: center; font-size: .88rem; color: #fcd34d; }
+@media (min-width: 721px) {
+  .qr-scan { inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: 460px; height: min(720px, calc(100dvh - 2rem)); border-radius: 22px; overflow: hidden; box-shadow: var(--shadow-lg); }
+}

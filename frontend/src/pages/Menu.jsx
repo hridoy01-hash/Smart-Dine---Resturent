@@ -13,6 +13,7 @@ import { SESSION_ENDED, tableHeaders, useAppliedCoupon, useCart, useFavorites, u
 import { couponDiscount, couponValue } from "../coupons.js";
 import { useSettings } from "../settings.js";
 import { percentOff } from "../pricing.js";
+import { openQrScanner } from "../components/QrScanner.jsx";
 
 // Card background colour, picked from the category name (no names are hardcoded),
 // so a category always gets the same colour, including ones the admin adds later.
@@ -312,6 +313,7 @@ export default function Menu() {
                     : tableSession.status === "disabled"
                       ? "This table isn’t taking orders right now. Please ask a staff member."
                       : "Moved to another table? Scan the QR code on your new table."}
+                  {" "}<button type="button" className="link-btn" onClick={openQrScanner}>Scan now</button>
                 </p>
               </div>
             ) : (
@@ -320,6 +322,7 @@ export default function Menu() {
                 <div>
                   <strong>Please scan the QR code on your table to place an order.</strong>
                   <small>{tableNote || "You can look through the menu and fill your cart now."}</small>
+                  <button type="button" className="btn small scan-btn" onClick={openQrScanner}><Icon name="scan" size={16} /> Scan QR code</button>
                 </div>
               </div>
             )}
@@ -375,9 +378,16 @@ export default function Menu() {
             {discount > 0 && <div className="cart-sub discount"><span>Discount ({applied.code})</span><span>− ৳ {discount}</span></div>}
             <div className="cart-total"><span>Total</span><strong key={total} className="bump">৳ {total}</strong></div>
             {error && <p className="error" role="alert">{error}</p>}
-            <button className="btn block cart-place" disabled={cartItems.length === 0 || placing || tableBlocked} onClick={placeOrder}>
-              {placing ? "Sending…" : !tableSession ? "Scan your table’s QR code to order" : tableBlocked ? "Can’t order from this table" : `Place order · Table ${tableSession.number}`}
-            </button>
+            {!tableSession ? (
+              // no table yet: this button opens the camera to scan the table's QR code
+              <button className="btn block cart-place scan-cta" onClick={openQrScanner}>
+                <Icon name="scan" size={19} /> Tap to scan your table’s QR code
+              </button>
+            ) : (
+              <button className="btn block cart-place" disabled={cartItems.length === 0 || placing || tableBlocked} onClick={placeOrder}>
+                {placing ? "Sending…" : tableBlocked ? "Can’t order from this table" : `Place order · Table ${tableSession.number}`}
+              </button>
+            )}
           </aside>
         </div>
       </main>
