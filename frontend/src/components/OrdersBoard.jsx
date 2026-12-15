@@ -351,6 +351,10 @@ export default function OrdersBoard({ canCancel = false, canInvoice = false, can
                   )}
                 </ul>
 
+                {order.note && (
+                  <p className="order-note"><Icon name="edit" size={15} /> <span><b>Customer note:</b> {order.note}</span></p>
+                )}
+
                 {/* the customer's rating (admin only, the server does not send it to staff) */}
                 {order.rating && (
                   <div className="review">

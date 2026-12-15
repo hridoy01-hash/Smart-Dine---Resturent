@@ -109,6 +109,7 @@ const orderSchema = new mongoose.Schema(
     couponCode: String,                        // when discountType = "coupon"
     discountBy: { type: String, enum: ["customer", "admin"] }, // who applied it
     total: { type: Number, required: true },   // what the customer pays = subtotal - discount
+    note: { type: String, trim: true, maxlength: 300 }, // optional instructions from the customer ("no onion", "extra spicy")
 
     // the 4 steps, or "cancelled"
     status: { type: String, enum: [...STATUSES, "cancelled"], default: "placed" },

@@ -159,6 +159,10 @@ export default function MyOrders() {
                 )}
               </ul>
 
+              {order.note && (
+                <p className="order-note"><Icon name="edit" size={15} /> <span><b>Your note:</b> {order.note}</span></p>
+              )}
+
               {/* Cancel: only while the order is still "placed" */}
               {order.status === "placed" && (
                 <button className="btn danger block" disabled={cancelling === order._id} onClick={() => cancelOrder(order)}>

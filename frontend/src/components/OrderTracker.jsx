@@ -19,12 +19,12 @@ export const STEPS = [
 ];
 
 const FULL_STEPS = [
-  { key: "placed", label: "Order placed", icon: "receipt", at: (o) => o.createdAt },
-  { key: "confirmed", label: "Confirmed", icon: "check", at: (o) => o.assignedAt },
-  { key: "preparing", label: "Preparing", icon: "flame", at: (o) => o.preparingAt },
-  { key: "ready", label: "Ready", icon: "bag", at: (o) => o.readyAt },
-  { key: "served", label: "Served", icon: "table", at: (o) => o.servedAt },
-  { key: "completed", label: "Completed", icon: "heart", at: (o) => o.completedAt },
+  { key: "placed", label: "Order placed", short: "Placed", icon: "receipt", at: (o) => o.createdAt },
+  { key: "confirmed", label: "Confirmed", short: "Accepted", icon: "check", at: (o) => o.assignedAt },
+  { key: "preparing", label: "Preparing", short: "Cooking", icon: "flame", at: (o) => o.preparingAt },
+  { key: "ready", label: "Ready", short: "Ready", icon: "bag", at: (o) => o.readyAt },
+  { key: "served", label: "Served", short: "Served", icon: "table", at: (o) => o.servedAt },
+  { key: "completed", label: "Completed", short: "Paid", icon: "heart", at: (o) => o.completedAt },
 ];
 
 // How far the order has come (index in FULL_STEPS)
@@ -66,7 +66,8 @@ export default function OrderTracker({ order }) {
           return (
             <li key={step.key} className={state} title={step.label}>
               <span className="trk-dot"><Icon name={done ? "check" : step.icon} size={14} /></span>
-              <span className="sr-only">{step.label}{done ? " (done)" : i === r ? " (now)" : ""}</span>
+              <span className="trk-label">{step.short}</span>
+              <span className="sr-only">{done ? " (done)" : i === r ? " (now)" : ""}</span>
             </li>
           );
         })}

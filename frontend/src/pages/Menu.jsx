@@ -69,6 +69,7 @@ export default function Menu() {
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState("");
   const [applying, setApplying] = useState(false);
+  const [note, setNote] = useState(""); // optional instructions for the kitchen
 
   // Load the menu from the backend once
   useEffect(() => {
@@ -168,9 +169,11 @@ export default function Menu() {
       await api("/orders", "POST", {
         items: cartItems.map((i) => ({ menu_id: i._id, qty: i.qty })),
         coupon_code: couponOk ? applied.code : undefined,
+        note: note.trim() || undefined,
       }, tableHeaders(tableSession));
       clearCart();
       setApplied(null);
+      setNote("");
       setTableSession((s) => s && { ...s, status: "yours" });
       navigate("/orders", { state: { placed: true } }); // show the progress page
     } catch (err) {
@@ -347,6 +350,21 @@ export default function Menu() {
                   </li>
                 ))}
               </ul>
+            )}
+
+            {/* optional instructions for the kitchen */}
+            {cartItems.length > 0 && (
+              <label className="cart-note">
+                <span className="cart-note-label"><Icon name="edit" size={15} /> Note for the kitchen <em>(optional)</em></span>
+                <textarea
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="e.g. No onion, less spicy, bring water first"
+                  rows={2}
+                  maxLength={300}
+                />
+                {note.length > 240 && <small className="cart-note-count">{300 - note.length} left</small>}
+              </label>
             )}
 
             {/* coupon */}

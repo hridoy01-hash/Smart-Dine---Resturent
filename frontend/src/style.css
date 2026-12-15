@@ -983,6 +983,16 @@ input:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 4px
 .coupon-badge.soon { color: #8a5a00; background: #fff1cc; }
 
 /* customer: coupon box in the order panel */
+/* customer's note for the kitchen */
+.cart-note { display: grid; gap: .4rem; margin: 1rem 0 0; font-weight: 400; }
+.cart-note-label { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; font-weight: 600; color: var(--ink); }
+.cart-note-label em { font-style: normal; font-weight: 400; color: var(--muted); }
+.cart-note textarea { width: 100%; min-height: 64px; resize: vertical; padding: .6rem .75rem; font: inherit; font-size: .9rem; line-height: 1.4; border-radius: 10px; }
+.cart-note-count { justify-self: end; font-size: .72rem; color: var(--muted); }
+.order-note { display: flex; align-items: flex-start; gap: .45rem; margin: .6rem 0 0; padding: .6rem .75rem; border-radius: 10px; background: #fff8e6; border: 1px solid #f2dfa8; color: #6b4e12; font-size: .88rem; line-height: 1.4; overflow-wrap: anywhere; }
+.order-note svg { flex: none; margin-top: .15rem; }
+.order-note b { font-weight: 700; }
+
 .cart-coupon { margin-top: 1rem; }
 .coupon-form { display: flex; gap: .5rem; }
 .coupon-form input { height: 44px; text-transform: uppercase; letter-spacing: .04em; }
@@ -1462,15 +1472,24 @@ label.check-line input { width: 18px; height: 18px; accent-color: var(--basil); 
 .trk-next b { color: var(--ink); font-weight: 600; }
 .trk-next.done { display: inline-flex; align-items: center; gap: .25rem; color: var(--basil); background: #e7f4ee; border-color: #cfe8dc; font-weight: 600; }
 
-.trk-rail { --trk-fill: 0%; list-style: none; margin: 0; padding: 0 2px; display: flex; justify-content: space-between; position: relative; }
-.trk-rail::before, .trk-rail::after { content: ""; position: absolute; top: 50%; left: 17px; height: 4px; margin-top: -2px; border-radius: 999px; }
-.trk-rail::before { right: 17px; background: var(--line); }
-.trk-rail::after { width: calc((100% - 34px) * var(--trk-fill) / 100); background: linear-gradient(90deg, var(--basil), #34a374); transition: width .9s var(--ease-out); }
-.trk-rail li { position: relative; z-index: 1; }
+/* 6 equal columns: dot centred, label centred under it. The line runs from the
+   centre of the first column (100%/12) to the centre of the last one. */
+.trk { container-type: inline-size; }
+.trk-rail { --trk-fill: 0%; list-style: none; margin: 0 -.35rem; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; }
+.trk-rail::before, .trk-rail::after { content: ""; position: absolute; top: 16px; left: calc(100% / 12); height: 4px; margin-top: -2px; border-radius: 999px; }
+.trk-rail::before { right: calc(100% / 12); background: var(--line); }
+.trk-rail::after { width: calc(100% * 5 / 6 * var(--trk-fill) / 100); background: linear-gradient(90deg, var(--basil), #34a374); transition: width .9s var(--ease-out); }
+.trk-rail li { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: .4rem; min-width: 0; }
 .trk-dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #a3abb6; border: 2px solid var(--line); transition: background .35s, border-color .35s, color .35s, transform .35s var(--ease-out); }
 .trk-rail li.done .trk-dot { background: var(--basil); border-color: var(--basil); color: #fff; }
 .trk-rail li.current .trk-dot { background: var(--saffron); border-color: var(--saffron); color: var(--ink); transform: scale(1.12); animation: pulseRing 1.8s ease-out infinite; }
 .trk.finished .trk-rail li:last-child.done .trk-dot { box-shadow: 0 0 0 4px rgba(30, 107, 79, .15); }
+.trk-label { max-width: 100%; padding: 0 1px; font-size: .66rem; font-weight: 500; line-height: 1.1; color: #a3abb6; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .35s; }
+.trk-rail li.done .trk-label { color: var(--muted); }
+.trk-rail li.current .trk-label { color: #a5620a; font-weight: 700; }
+@container (max-width: 330px) {
+  .trk-label { font-size: .58rem; }
+}
 
 .trk-toggle { justify-self: center; display: inline-flex; align-items: center; gap: .3rem; border: 0; background: none; padding: .25rem .6rem; border-radius: 8px; font: inherit; font-size: .78rem; font-weight: 600; color: var(--muted); cursor: pointer; }
 .trk-toggle:hover { color: var(--ink); background: #eef0f3; }
@@ -1492,9 +1511,7 @@ label.check-line input { width: 18px; height: 18px; accent-color: var(--basil); 
 @media (max-width: 380px) {
   .trk { padding: .75rem .7rem .45rem; }
   .trk-dot { width: 28px; height: 28px; }
-  .trk-rail::before, .trk-rail::after { left: 15px; }
-  .trk-rail::before { right: 15px; }
-  .trk-rail::after { width: calc((100% - 30px) * var(--trk-fill) / 100); }
+  .trk-rail::before, .trk-rail::after { top: 14px; }
   .trk-next { font-size: .7rem; padding: .2rem .5rem; }
 }
 

@@ -316,6 +316,10 @@ app.post("/api/orders", requireLogin, safe(async (req, res) => {
   const subtotal = orderItems.reduce((sum, i) => sum + i.price * i.qty, 0);
   const data = { user: req.user.id, table: table._id, table_no: table.number, items: orderItems, subtotal, discount: 0, total: subtotal };
 
+  // optional instructions for the kitchen (plain text, one short paragraph)
+  const note = typeof req.body.note === "string" ? req.body.note.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+  if (note) data.note = note;
+
   // optional coupon (checked here again: never trust the browser)
   if (req.body.coupon_code) {
     const result = await checkCoupon(req.body.coupon_code, req.user.id, subtotal);
